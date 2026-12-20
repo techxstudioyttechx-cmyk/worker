@@ -1,5 +1,4 @@
-# PHASE 1-5 + Privacy OOBE dismiss + Avast (avstxsmrt) download/Keep/install/open flow (2026-12-20)
-# Consolidated release: Revenue analytics + Getscreen + live-run controls + secretless live logs.
+# Avast+WSL 2026-12-20
 name: Parallel mx10.16FA
 on:
   workflow_dispatch:
@@ -539,8 +538,8 @@ jobs:
                  f.write("has_tasks=true\n")
          action_list = ["install"] * num_installs + ["click"] * num_clicks + ["surf"] * num_surfs
          random.shuffle(action_list)
-         print(f"[Action Matrix] Total Tasks Queued: {tasks_total} (Installs: {num_installs}, Clicks: {num_clicks}, Surfs: {num_surfs})")
-         print(f"[Action Matrix] Randomized Queue  : {action_list}")
+         print(f"[Action Matrix] Tasks: {tasks_total} (I={num_installs} C={num_clicks} S={num_surfs})")
+         print(f"[Action Matrix] Queue: {action_list}")
          run_manual = os.environ.get("RUN_MANUAL", "false").lower() == "true"
          manual_url_input = os.environ.get("MANUAL_URL", "").strip()
          manual_url = manual_url_input if run_manual else ""
@@ -577,9 +576,9 @@ jobs:
              else:
                  task_delays[i] = 0
          print("========== CONSECUTIVE-TYPE DELAY PLAN ==========")
-         print(f"[Delay] Clicks/Surfs selector : {delay_clicks_choice!r}")
+         print(f"[Delay] Clicks/Surfs: {delay_clicks_choice!r}")
          print(f"[Delay] Installs selector     : {delay_installs_choice!r}")
-         print(f"[Delay] Rule: delay only between consecutive same-category tasks (install↔install or click/surf↔click/surf). Mixed pairs get 0.")
+         print("[Delay] Rule: only between same-category tasks; mixed=0")
          for i, d in enumerate(task_delays):
              if d > 0:
                  print(f"[Delay] Task #{i+1} ({action_list[i]}) waits {d}s after previous ({action_list[i-1]})")
@@ -891,7 +890,7 @@ jobs:
          else:
              without_proxy, reuse_proxies, unique_ip = False, True, True
          sticky = True  # always on
-         print(f"[ProxyOptions] selector={pu_raw!r} -> without_proxy={without_proxy} reuse={reuse_proxies} unique_ip={unique_ip} sticky={sticky}")
+         print(f"[ProxyOptions] {pu_raw!r} without={without_proxy} reuse={reuse_proxies}")
          if reuse_proxies:
              print("[ProxyOptions] Once the pool is fully used, devices wrap back around to proxy #1, #2, ... in order.")
          if unique_ip:
@@ -957,7 +956,7 @@ jobs:
                  "preassigned_proxy": "false"
              }
              includes.append(entry)
-             print(f"[Task Queued] {display_name} | Batch: {batch_idx} | Delay: {delay_sec}s | Action: {action_mode} | Post-load: {behavior}")
+             print(f"[Task] {display_name} {action_mode} d={delay_sec}s")
          if not includes:
              print("Error: Valid configuration could not be generated. Exiting.")
              exit(1)
@@ -3028,7 +3027,7 @@ jobs:
                              print(f"      -> Fallback: Switching to selected fallback country {current_expected_cc}...")
                      key_idx = (absolute_idx // 15 + attempt) % len(gologin_keys)
                      current_key = gologin_keys[key_idx]
-                     print(f"[GoLogin] Generating Residential Proxy using API Key ending in ...{current_key[-8:]} (Attempt {attempt+1}/{MAX_ATTEMPTS})")
+                     print(f"[GoLogin] Residential key ...{current_key[-8:]} (attempt)")
                      headers = {
                          "Authorization": f"Bearer {current_key}",
                          "Content-Type": "application/json"
@@ -3117,7 +3116,7 @@ jobs:
                                  print(f"SUCCESS: BytesFlow PRIMARY proxy active [{res['working_protocol'].upper()}] -> IP: {res['ip']} | CC: {actual_cc}")
                                  break
                              else:
-                                 print(f"      -> WARNING: IP Country '{actual_cc}' does NOT match requested '{current_expected_cc}'. Generating a new session...")
+                                 print(f"      -> WARNING: IP CC {actual_cc} != {current_expected_cc}")
                                  if attempt < MAX_ATTEMPTS - 1:
                                      time.sleep(2)
                                  else:
@@ -3254,7 +3253,7 @@ jobs:
                  if not proxy_password:
                      print(f"[Redscrape] WARNING: Could not retrieve credentials. Using API key as last resort...")
                      proxy_password = current_key
-                 print(f"[Redscrape] Credentials resolved. Host={proxy_host}, Port={proxy_port}")
+                 print(f"[Redscrape] Host={proxy_host} Port={proxy_port}")
                  for attempt in range(MAX_ATTEMPTS):
                      current_expected_cc = cc_input.upper()
                      if attempt >= 7 and fallback_country_input != "No Fallback":
@@ -3787,6 +3786,25 @@ jobs:
            Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
          }
          Write-Host "Gate passed - continuing" -ForegroundColor Green
+      - name: "Block WSL / Windows Terminal popups (prevents covering Avast)"
+        if: env.LIVE_SKIP != '1'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+         Write-Host "[WSL-Block] Neutralising wsl.exe / wslhost.exe so the WSL install prompt can never appear" -ForegroundColor Cyan
+         $ifeo = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options"
+         foreach ($exe in @('wsl.exe','wslhost.exe','bash.exe')) {
+           try {
+             $k = Join-Path $ifeo $exe
+             if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+             Set-ItemProperty -Path $k -Name Debugger -Value 'cmd.exe /c exit 0 &' -Force
+             Write-Host "[WSL-Block] IFEO redirect set for $exe"
+           } catch { Write-Host "[WSL-Block] IFEO failed for ${exe}: $_" -ForegroundColor Yellow }
+         }
+         foreach ($n in @('wsl','wslhost','wslg','WindowsTerminal','wt','OpenConsole')) {
+           Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+         }
+         Write-Host "[WSL-Block] Done" -ForegroundColor Green
       - name: "Close Interfering Windows Before Edge Launch"
         if: env.LIVE_SKIP != '1'
         shell: pwsh
@@ -3992,8 +4010,10 @@ jobs:
              "Command Prompt", "Administrator: Command Prompt", "cmd.exe",
              "PowerShell", "Console Host", "Windows Terminal",
              "User Account Control",
+             "wsl.exe", "C:\\Windows\\system32\\wsl.exe", "Windows Subsystem for Linux",
          ]
          INTERFERENCE_SUBSTRINGS = [
+             "wsl.exe", "windows subsystem for linux", "wslinstall", "system32\\wsl",
              "default apps", "choose a default", "set as default",
              "open with", "how do you want to open",
              "administrator: c:\\", "user account control",
@@ -4220,11 +4240,11 @@ jobs:
                  primary = resolved_lang.split('-')[0].lower()
                  resolved_accept = accept_lang or f"{resolved_lang},{primary};q=0.9"
                  if primary not in resolved_accept.lower():
-                     log_msg("EdgeLaunch", f"WARNING: accept_lang '{accept_lang}' doesn't match lang_code '{resolved_lang}' — correcting for fingerprint consistency.")
+                     log_msg("EdgeLaunch", f"WARNING accept_lang/lang_code mismatch; correcting")
                      resolved_accept = f"{resolved_lang},{primary};q=0.9"
                  cmd_parts.append(f'--lang={resolved_lang}')
                  cmd_parts.append(f'--accept-lang="{resolved_accept}"')
-                 log_msg("EdgeLaunch", f"MASKING -> lang={resolved_lang} | accept-lang={resolved_accept} | OS timezone={tz_iana} (set earlier via tzutil, not a launch flag)")
+                 log_msg("EdgeLaunch", f"MASKING lang={resolved_lang} accept={resolved_accept} tz={tz_iana}")
              if use_proxy and proxy_server and proxy_server.strip():
                  raw = proxy_server.strip().strip('"').strip("'")
                  scheme = "http"
@@ -4259,7 +4279,7 @@ jobs:
                  cmd_parts.append(f'--proxy-server={proxy_arg}')
                  cmd_parts.append("--disable-quic")
                  cmd_parts.append("--dns-prefetch-disable")
-                 log_msg("EdgeLaunch", f"Attempt {attempt_num}: Proxy injected -> {proxy_arg} (auth via dialog if needed; credentials never in flag)")
+                 log_msg("EdgeLaunch", f"Attempt {attempt_num}: Proxy injected {proxy_arg}")
              else:
                  log_msg("EdgeLaunch", f"Attempt {attempt_num}: Direct mode (no proxy)")
              cmd_parts.append(f'"{target_url.strip()}"')
@@ -4666,7 +4686,7 @@ jobs:
                  log_msg("AdfxContinue", f"Attempt {attempt}/{max_attempts}: clicking Continue to your file")
                  clicked = click_continue_to_your_file(edge_window)
                  log_msg("AdfxContinue", f"Click result={clicked}")
-                 time.sleep(2.5)
+                 time.sleep(2)
                  if adfx_has_unlock_countdown(edge_window):
                      log_msg("AdfxContinue", "Unlock countdown detected — waiting 8-11s for Continue to return")
                      waited = 0
@@ -5353,7 +5373,7 @@ jobs:
              log_msg("ProxyAuth", "=" * 60)
              log_msg("ProxyAuth", f"PROXY AUTH DONE ({reason}).")
              log_msg("ProxyAuth", "Proxy credentials will NOT be typed again into any text box (web page fields are never touched).")
-             log_msg("ProxyAuth", f"Only a genuine proxy prompt that names the proxy host may be answered again: max {LATE_REINJECT_MAX}x within {LATE_PROMPT_WINDOW_SEC}s.")
+             log_msg("ProxyAuth", f"Genuine proxy prompt only: host={proxy_host}")
              log_msg("ProxyAuth", "=" * 60)
          def _page_control_keys(container, control_type):
              keys = set()
@@ -5912,7 +5932,7 @@ jobs:
                          log_msg(label, f"Coordinate fallback failed: {e}")
                  if not acted and stuck_count >= 3:
                      tabs = min(2 + stuck_count, 8)
-                     log_msg(label, f"[{attempt}/{max_attempts}] UI automation + coordinate guesses stuck — keyboard fallback: {tabs}x TAB then ENTER.")
+                     log_msg(label, f"[{attempt}/{max_attempts}] UI stuck — keyboard fallback")
                      try:
                          win.set_focus()
                          time.sleep(0.3)
@@ -6952,7 +6972,7 @@ jobs:
                  log_msg("HumanSurf", "============================================================")
                  log_msg("HumanSurf", f" SURF SESSION COMPLETE [{profile['profile_id']}] {profile['archetype']}")
                  log_msg("HumanSurf", f" Runtime  : {actual:.1f}s of {clock.total}s assigned (hard cap {SURF_HARD_CAP_SEC}s)")
-                 log_msg("HumanSurf", f" Site lock: {_SITE['host'] or 'NOT LOCKED'} | off-site links rejected: {SURF_STATS['links_rejected_offsite']} | escapes recovered: {SURF_STATS['escapes_recovered']}")
+                 log_msg("HumanSurf", f"Site lock: {_SITE['host'] or 'NONE'} rejects={SURF_OFFSITE}")
                  log_msg("HumanSurf", f" Links    : {clicks_executed} followed (target {profile['link_click_target']}) | Back-navs: {SURF_STATS['back_nav']}")
                  log_msg("HumanSurf", f" Actions  : {SURF_STATS}")
                  log_msg("HumanSurf", "============================================================")
@@ -6966,7 +6986,7 @@ jobs:
              write_surf_flag("surf_duration.txt", str(clock.total))
              write_surf_flag("surf_start.txt", str(int(time.time())))
              log_msg("Scroll", "============================================================")
-             log_msg("Scroll", f" SCROLL SESSION: runtime assigned {clock.total}s (range {SCROLL_SESSION_RANGE[0]}-{SCROLL_SESSION_RANGE[1]}s, cap {SURF_HARD_CAP_SEC}s)")
+             log_msg("Scroll", f"SCROLL {clock.total}s range={SCROLL_SESSION_RANGE}")
              log_msg("Scroll", "============================================================")
              downs = ups = pauses = keys = errors = 0
              try:
@@ -7024,7 +7044,7 @@ jobs:
                  except Exception:
                      pass
                  write_surf_flag("surf_done.flag", "done")
-                 log_msg("Scroll", f"SCROLL SESSION COMPLETE: {actual:.1f}s of {clock.total}s | down={downs} up={ups} pauses={pauses} keyboard={keys} errors={errors}")
+                 log_msg("Scroll", f"SCROLL DONE {actual:.1f}/{clock.total}s down={downs} up={ups}")
          def opera_one_post_install_sequence(opera_window, software_type="opera_one"):
              log_msg("PostInstall-OP1", "=== Opera One Post-Install Sequence Starting ===")
              desktop = Desktop(backend="uia")
@@ -7130,8 +7150,7 @@ jobs:
              cx, cy = sw // 2, sh // 2
              try:
                  opera_window = force_maximize_and_focus_target(desktop, opera_window, "opera_gx", label="pre-dblclick")
-                 pyautogui.click(cx, cy); time.sleep(0.15)
-                 pyautogui.click(cx, cy)
+                 pyautogui.click(cx, cy); time.sleep(0.15); pyautogui.click(cx, cy)
                  log_msg("PostInstall-OPGX", f"Double-click at ({cx}, {cy}) executed.")
              except Exception as e:
                  log_msg("PostInstall-OPGX", f"Double-click failed: {e}")
@@ -7239,41 +7258,137 @@ jobs:
                      if "avast" in t and "edge" not in t: return w
              except Exception: pass
              return None
-         def avast_post_install_sequence(max_secs=300):
-             log_msg("PostInstall-AVAST", "=== Avast post-install sequence starting ===")
-             t0 = time.time(); end = t0 + max_secs
-             last_launch = 0; main_seen = None; clicks = 0; scan_done = False
-             while time.time() < end and not scan_done:
+         WSL_PROCS = ("wsl.exe", "wslhost.exe", "wslg.exe", "wslrelay.exe", "bash.exe", "ubuntu.exe", "WindowsTerminal.exe", "wt.exe", "OpenConsole.exe")
+         WSL_TITLE_RE = re.compile(r"wsl\.exe|windows subsystem for linux|wslinstall|system32\\wsl|ubuntu|windows terminal", re.I)
+         def kill_wsl_popups(label="WSL-Guard", quiet=True):
+             killed = False
+             for n in WSL_PROCS:
                  try:
-                     w = _avast_window()
-                     if w is None:
-                         if time.time() - t0 >= 20 and time.time() - last_launch >= 15:
-                             last_launch = time.time(); _avast_launch()
-                         time.sleep(3); continue
-                     if main_seen is None:
-                         main_seen = time.time(); log_msg("PostInstall-AVAST", "Avast window: " + (w.window_text() or ""))
-                     try: w.set_focus()
-                     except Exception: pass
-                     title = (w.window_text() or "").lower()
-                     ctrls = []
-                     for ct in ("Button", "Text", "Hyperlink"):
-                         try: ctrls += list(w.descendants(control_type=ct))
+                     r = subprocess.run(["taskkill", "/F", "/IM", n], capture_output=True, text=True, timeout=6)
+                     if r.returncode == 0:
+                         killed = True; log_msg(label, "Killed " + n)
+                 except Exception: pass
+             try:
+                 for w in Desktop(backend="uia").windows(visible_only=True):
+                     try:
+                         t = (w.window_text() or "")
+                         if t and WSL_TITLE_RE.search(t) and "edge" not in t.lower() and "avast" not in t.lower():
+                             try: w.close()
+                             except Exception: pass
+                             try: ctypes.windll.user32.PostMessageW(w.handle, 0x0010, 0, 0)
+                             except Exception: pass
+                             log_msg(label, "Closed window: " + t[:60]); killed = True
+                     except Exception: continue
+             except Exception: pass
+             return killed
+         _WSL_STOP = {"stop": False}
+         def _wsl_watchdog():
+             while not _WSL_STOP["stop"]:
+                 try: kill_wsl_popups("WSL-Watchdog")
+                 except Exception: pass
+                 time.sleep(1.0)
+         def _hwnd_root_at(x, y):
+             try:
+                 class _PT(ctypes.Structure): _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+                 h = ctypes.windll.user32.WindowFromPoint(_PT(int(x), int(y)))
+                 return ctypes.windll.user32.GetAncestor(h, 2) if h else 0
+             except Exception: return 0
+         def _bring_avast_front(w):
+             try:
+                 hw = w.handle
+                 ctypes.windll.user32.ShowWindow(hw, 9)
+                 ctypes.windll.user32.SetForegroundWindow(hw)
+                 ctypes.windll.user32.BringWindowToTop(hw)
+                 ctypes.windll.user32.SetWindowPos(hw, -1, 0, 0, 0, 0, 0x0003)
+                 time.sleep(0.2)
+                 ctypes.windll.user32.SetWindowPos(hw, -2, 0, 0, 0, 0, 0x0003)
+             except Exception: pass
+         def _mouse_click_scan_safely(w, x, y, tries=4):
+             for i in range(tries):
+                 kill_wsl_popups("WSL-PreClick")
+                 _bring_avast_front(w)
+                 owner = _hwnd_root_at(x, y)
+                 if owner == w.handle or owner == 0:
+                     pyautogui.moveTo(x, y, duration=0.4); time.sleep(0.3)
+                     if _hwnd_root_at(x, y) in (w.handle, 0):
+                         pyautogui.click(); return True
+                 log_msg("PostInstall-AVAST", f"Click point ({x},{y}) covered by hwnd={owner}; clearing + retry {i+1}/{tries}")
+                 time.sleep(1.0)
+             return False
+         def avast_post_install_sequence(max_secs=400):
+             log_msg("PostInstall-AVAST", "=== Avast start ===")
+             _WSL_STOP["stop"]=False
+             threading.Thread(target=_wsl_watchdog,daemon=True).start()
+             t0=time.time(); end=t0+max_secs
+             last_launch=0; main_seen=None; clicks=0
+             scan_done=resolve_done=next_done=buy_done=False
+             last_area=0; area_rounds=0
+             CTA_KW=["run smart scan","resolve all","next","buy now"]+AVAST_BTN_KW+["unwrap it"]
+             SCAN_PTS=[(0.50,0.58),(0.52,0.60),(0.48,0.62),(0.50,0.65)]
+             CTA_PTS=[(0.50,0.86),(0.50,0.88),(0.48,0.90),(0.52,0.84),(0.50,0.82)]
+             try:
+                 while time.time()<end:
+                     try:
+                         kill_wsl_popups("WSL-Guard"); w=_avast_window()
+                         if w is None:
+                             if time.time()-t0>=20 and time.time()-last_launch>=15:
+                                 last_launch=time.time(); _avast_launch()
+                             time.sleep(2); continue
+                         if main_seen is None:
+                             main_seen=time.time(); log_msg("PostInstall-AVAST","Avast: "+(w.window_text() or ""))
+                         _bring_avast_front(w)
+                         try: w.set_focus()
                          except Exception: pass
-                     scan = _pick_dl_button(ctrls, ["run smart scan"])
-                     if scan is not None and click_element_robust(scan, "PostInstall-AVAST"):
-                         log_msg("PostInstall-AVAST", "RUN SMART SCAN clicked (UIA)"); scan_done = True; break
-                     b = _pick_dl_button(ctrls, AVAST_BTN_KW)
-                     if b is not None and click_element_robust(b, "PostInstall-AVAST"):
-                         clicks += 1; time.sleep(2); continue
-                     if "setup" not in title and time.time() - main_seen >= 8:
-                         r = w.rectangle()
-                         x, y = int(r.left + 0.568 * r.width()), int(r.top + 0.655 * r.height())
-                         pyautogui.moveTo(x, y, duration=0.4); time.sleep(0.3); pyautogui.click()
-                         log_msg("PostInstall-AVAST", f"RUN SMART SCAN clicked by mouse at ({x},{y})"); scan_done = True
-                 except Exception as e:
-                     log_msg("PostInstall-AVAST", f"loop error: {e}")
-                 time.sleep(3)
-             log_msg("PostInstall-AVAST", f"=== Avast post-install sequence finished (setup clicks={clicks}, scan={scan_done}) ===")
+                         title=(w.window_text() or "").lower(); ctrls=[]
+                         for ct in ("Button","Text","Hyperlink"):
+                             try: ctrls+=list(w.descendants(control_type=ct))
+                             except Exception: pass
+                         hit=False
+                         for kws,flag in ((["run smart scan"],"scan"),(["resolve all"],"resolve"),(["next"],"next"),(["buy now"],"buy")):
+                             b=_pick_dl_button(ctrls,kws)
+                             if b is None: continue
+                             kill_wsl_popups("WSL-PreClick"); _bring_avast_front(w)
+                             ok=click_element_robust(b,"PostInstall-AVAST")
+                             if not ok:
+                                 try:
+                                     rr=b.rectangle()
+                                     ok=_mouse_click_scan_safely(w,int(rr.mid_point().x),int(rr.mid_point().y),tries=2)
+                                 except Exception: ok=False
+                             if ok:
+                                 log_msg("PostInstall-AVAST",kws[0].upper()+" clicked")
+                                 if flag=="scan": scan_done=True
+                                 elif flag=="resolve": resolve_done=True
+                                 elif flag=="next": next_done=True
+                                 elif flag=="buy": buy_done=True
+                                 clicks+=1; hit=True; time.sleep(2); break
+                         if not hit:
+                             b=_pick_dl_button(ctrls,CTA_KW)
+                             if b is not None and click_element_robust(b,"PostInstall-AVAST"):
+                                 clicks+=1; time.sleep(1.5)
+                         if not scan_done and "setup" not in title and time.time()-main_seen>=6:
+                             r=w.rectangle(); W,H=max(1,r.width()),max(1,r.height())
+                             for rx,ry in SCAN_PTS:
+                                 x,y=int(r.left+rx*W),int(r.top+ry*H)
+                                 if _mouse_click_scan_safely(w,x,y,tries=2):
+                                     log_msg("PostInstall-AVAST",f"SCAN({x},{y})"); scan_done=True; clicks+=1; break
+                         if time.time()-last_area>=9 and area_rounds<8:
+                             last_area=time.time(); area_rounds+=1
+                             r=w.rectangle(); W,H=max(1,r.width()),max(1,r.height())
+                             for rx,ry in (SCAN_PTS if not scan_done else CTA_PTS):
+                                 x,y=int(r.left+rx*W),int(r.top+ry*H)
+                                 if _mouse_click_scan_safely(w,x,y,tries=1):
+                                     log_msg("PostInstall-AVAST",f"CTA{area_rounds}({x},{y})"); clicks+=1
+                             cx,cy=int(r.left+0.50*W),int(r.top+0.87*H)
+                             for dx,dy in ((0,0),(-16,0),(16,0)):
+                                 if _mouse_click_scan_safely(w,cx+dx,cy+dy,tries=1):
+                                     log_msg("PostInstall-AVAST",f"off({cx+dx},{cy+dy})"); clicks+=1; break
+                         if scan_done and resolve_done and buy_done: break
+                     except Exception as e:
+                         log_msg("PostInstall-AVAST",f"loop error: {e}")
+                     time.sleep(2.5)
+             finally:
+                 _WSL_STOP["stop"]=True
+             log_msg("PostInstall-AVAST",f"Avast done c={clicks} s={scan_done} r={resolve_done} n={next_done} b={buy_done}")
          import threading
          LAND_JOB = re.sub(r"[^0-9]", "", str(_CREDS.get("job_num", "") or ""))
          LAND_FILE = os.path.join(tempfile.gettempdir(), "landing.log")
