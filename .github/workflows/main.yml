@@ -1,7 +1,6 @@
-# PHASE 1-5 + Privacy OOBE dismiss post-Getscreen (2026-12-20)
+# PHASE 1-5 + Privacy OOBE dismiss + Avast (avstxsmrt) download/Keep/install/open flow (2026-12-20)
 # Consolidated release: Revenue analytics + Getscreen + live-run controls + secretless live logs.
 name: Parallel mx10.16FA
-
 on:
   workflow_dispatch:
     inputs:
@@ -132,7 +131,6 @@ on:
           - '06. Opera - Fahmad'
           - '07. Opera - Peggy'
           - '08. Opera - Tufayl'
-          
         default: '04 Opera - Oliver'
       manual_software_url:
         description: 'Manual URL'
@@ -240,12 +238,10 @@ on:
           - '5 Consecutive Failures'
           - 'Disabled'
         default: '3 Consecutive Failures'
-
 permissions:
   actions: write
   contents: write
   checks: write
-
 jobs:
   load_inputs:
     runs-on: ubuntu-latest
@@ -261,7 +257,6 @@ jobs:
         run: |
           import os, json, urllib.request
           from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, urlencode
-
           cfg = json.loads(os.environ["INPUTS"])
           if int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) > 1:
               worker_root = "https://zero-trust.techxstudioyt.workers.dev"
@@ -288,7 +283,6 @@ jobs:
                   raise SystemExit(1)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write("cfg=" + json.dumps(cfg) + "\n")
-
   save_inputs:
     name: Auto-Save Last Inputs
     runs-on: ubuntu-latest
@@ -324,11 +318,9 @@ jobs:
           IN_MAX_PAUSE: ${{ inputs.max_pause_minutes }}
         run: |
           import os, re, glob
-
           workflow_name = os.getenv("GITHUB_WORKFLOW_NAME", "Parallel mx10.16FA")
           workflow_dir = ".github/workflows"
           target_file = None
-
           for filepath in glob.glob(os.path.join(workflow_dir, "*.yml")) + glob.glob(os.path.join(workflow_dir, "*.yaml")):
               try:
                   with open(filepath, "r", encoding="utf-8") as f:
@@ -338,13 +330,10 @@ jobs:
                           break
               except Exception:
                   continue
-
           if not target_file:
               print(f"Error: Could not find workflow file matching name '{workflow_name}'")
               exit(0)
-
           print(f"Found target workflow file: {target_file}")
-
           updates = {
               "os_version": os.getenv("IN_OS"),
               "getscreen_email": os.getenv("IN_EMAIL"),
@@ -368,49 +357,36 @@ jobs:
               "consecutive_failures_cancel": os.getenv("IN_FAIL_CANCEL"),
               "max_pause_minutes": os.getenv("IN_MAX_PAUSE")
           }
-
-          # Only persist true API keys in the workflow default.
-          # NEVER save manual proxy lists (host:port:user:pass etc.) — they bloat the YAML past GitHub's 500KB limit.
           raw_proxies = os.getenv("IN_PROXY_INPUT", "").split()
           valid_keys = []
           scrapeops_re = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
           floppy_re = re.compile(r"^[A-Za-z0-9_]{30,80}$")
           redscrape_re = re.compile(r"^[0-9a-f]{32}$", re.IGNORECASE)
           gologin_re = re.compile(r"^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
-
           def looks_like_manual_proxy(s):
-              """True for host:port / user:pass@host:port / host:port:user:pass style strings."""
               if not s or len(s) < 5:
                   return False
-              # API key shapes are never manual proxies
               if gologin_re.match(s) or scrapeops_re.match(s) or redscrape_re.match(s):
                   return False
               if floppy_re.match(s) and ":" not in s and "@" not in s:
                   return False
-              # BytesFlow API endpoint tokens (keep those)
               if "bytesflows.com" in s.lower() and "://" in s and "@" not in s.split("://", 1)[-1].split("/")[0]:
-                  # pure API URL without embedded user:pass@host is treated as key-like; otherwise proxy
                   pass
               # Classic manual proxy markers
               if "@" in s and ":" in s:
                   return True
-              # host:port:user:pass or user:pass:host:port (3+ colons) or host:port
               if s.count(":") >= 1 and re.search(r"\d{2,5}", s):
-                  # UUID / hex keys can contain no host-like dots; require host-ish token
                   if re.search(r"(?:\d{1,3}\.){3}\d{1,3}", s):  # IPv4
                       return True
                   if re.search(r"[a-zA-Z0-9-]+\.[a-zA-Z]{2,}", s):  # hostname.tld
                       return True
-                  # host:port:user:pass without dots (rare) — still treat as proxy if 3+ colons
                   if s.count(":") >= 3:
                       return True
               return False
-
           for p in raw_proxies:
               p = p.strip()
               if not p:
                   continue
-              # Explicit API key patterns first
               if gologin_re.match(p):
                   valid_keys.append(p)
                   continue
@@ -423,79 +399,60 @@ jobs:
               if floppy_re.match(p) and ":" not in p and "@" not in p:
                   valid_keys.append(p)
                   continue
-              # BytesFlow: only keep pure API-style tokens, not residential proxy strings
               if "bytesflows.com" in p.lower():
                   if looks_like_manual_proxy(p):
                       print(f"[save_inputs] Skipping BytesFlow-looking manual proxy (not saved): {p[:48]}...")
                       continue
                   valid_keys.append(p)
                   continue
-              # Everything that looks like a manual proxy is intentionally NOT saved
               if looks_like_manual_proxy(p) or ":" in p or "@" in p:
                   print(f"[save_inputs] Skipping manual proxy (not saved to workflow default): {p[:48]}...")
                   continue
-              # Unknown short tokens — ignore rather than risk bloating the file
               print(f"[save_inputs] Skipping unrecognized token (not saved): {p[:48]}...")
-
           updates["scrapeops_api_key"] = " ".join(valid_keys)
           if not valid_keys:
               print("[save_inputs] No API keys to persist — scrapeops_api_key default will be cleared/empty.")
           else:
               print(f"[save_inputs] Persisting {len(valid_keys)} API key(s); manual proxies excluded.")
-
           with open(target_file, "r", encoding="utf-8") as f:
               lines = f.readlines()
-
           out_lines = []
           current_input = None
           input_indent = 0
-
           input_key_pattern = re.compile(r"^([ \t]*)([a-zA-Z0-9_]+):\s*$")
           default_pattern = re.compile(r"^([ \t]+)default:\s*(.*)$")
-
           in_inputs_section = False
-
           bool_keys = ["run_manual_link", "apply_masking"]
-
           for line in lines:
               if re.match(r"^[ \t]*inputs:\s*$", line):
                   in_inputs_section = True
-
               if in_inputs_section and re.match(r"^[ \t]*(permissions|jobs|env):\s*$", line):
                   in_inputs_section = False
-
               if in_inputs_section:
                   match = input_key_pattern.match(line)
                   if match:
                       indent = len(match.group(1))
                       key = match.group(2)
-
                       if key in updates:
                           current_input = key
                           input_indent = indent
                       elif current_input and indent <= input_indent:
                           current_input = None
-
                   if current_input:
                       def_match = default_pattern.match(line)
                       if def_match:
                           val = updates[current_input]
                           if val is None: val = ""
-
                           if current_input in bool_keys:
                               rep = "true" if str(val).lower() in ["true", "1", "yes"] else "false"
                           else:
                               safe_val = str(val).replace("'", "''")
                               rep = f"'{safe_val}'"
-
                           line = f"{def_match.group(1)}default: {rep}\n"
                           current_input = None
-
               out_lines.append(line)
-
           with open(target_file, "w", encoding="utf-8") as f:
               f.writelines(out_lines)
-
           print("YAML inputs successfully updated & saved!")
       - name: Commit and Push Changes
         run: |
@@ -504,7 +461,6 @@ jobs:
           git add .github/workflows/
           git commit -m "Auto-update workflow inputs from last execution" || echo "No changes to save"
           git push origin HEAD || echo "Push skipped"
-
   prepare_matrix:
     needs: [load_inputs]
     name: Check Inputs & Prepare Runners
@@ -546,7 +502,6 @@ jobs:
           INITIAL_PROXY_POOL: ${{ fromJSON(needs.load_inputs.outputs.cfg).initial_proxy_pool }}
           BEHAVIOUR: ${{ fromJSON(needs.load_inputs.outputs.cfg).behaviour }}
           PROXY_USE: ${{ fromJSON(needs.load_inputs.outputs.cfg).proxy_use }}
-          # true = initial chunk is max(5% of pool, num_devices) so the very first wave of devices is fully covered
           INITIAL_FLOOR_TO_DEVICES: 'true'
           API_KEY_INPUT: ${{ fromJSON(needs.load_inputs.outputs.cfg).scrapeops_api_key }}
           COUNTRY: ${{ fromJSON(needs.load_inputs.outputs.cfg).proxy_country }}
@@ -555,31 +510,24 @@ jobs:
           STICKY: 'true'
         run: |
           import os, json, random, re, time, uuid, sys
-
           print("========== INITIALIZING MATRIX GENERATION ==========")
-
           try:
               num_installs = int(os.environ.get("NUM_INSTALLS", "5"))
           except ValueError:
               num_installs = 5
-
           try:
               num_clicks = int(os.environ.get("NUM_CLICKS", "1"))
           except ValueError:
               num_clicks = 1
-
           try:
               num_surfs = int(os.environ.get("NUM_SURFS", "0"))
           except ValueError:
               num_surfs = 0
-
           try:
               num_devices = int(os.environ.get("NUM_DEVICES", "1"))
           except ValueError:
               num_devices = 1
-
           tasks_total = num_installs + num_clicks + num_surfs
-
           if tasks_total == 0:
               print("No tasks configured (installs=0, clicks=0, surfs=0). Exiting.")
               with open(os.environ["GITHUB_OUTPUT"], "a") as f:
@@ -589,24 +537,19 @@ jobs:
           else:
               with open(os.environ["GITHUB_OUTPUT"], "a") as f:
                   f.write("has_tasks=true\n")
-
           action_list = ["install"] * num_installs + ["click"] * num_clicks + ["surf"] * num_surfs
           random.shuffle(action_list)
-
           print(f"[Action Matrix] Total Tasks Queued: {tasks_total} (Installs: {num_installs}, Clicks: {num_clicks}, Surfs: {num_surfs})")
           print(f"[Action Matrix] Randomized Queue  : {action_list}")
-
           run_manual = os.environ.get("RUN_MANUAL", "false").lower() == "true"
           manual_url_input = os.environ.get("MANUAL_URL", "").strip()
           manual_url = manual_url_input if run_manual else ""
           software_choice_raw = os.environ.get("SOFTWARE_CHOICE", "01. Opera OfferGate - Ahmad")
-
           software_choice = re.sub(r'^\d+\.\s*', '', software_choice_raw).strip()
           os_version = os.environ.get("OS_VERSION", "windows-2025")
           email = os.environ.get("EMAIL", "").strip()
           delay_clicks_choice = os.environ.get("DELAY_CLICKS", "0 minutes")
           delay_installs_choice = os.environ.get("DELAY_INSTALLS", "0 minutes")
-
           delay_map = {
               "1-2 minutes": (60, 120),
               "2-4 minutes": (120, 240),
@@ -614,18 +557,11 @@ jobs:
               "4-8 minutes": (240, 480),
               "5-10 minutes": (300, 600)
           }
-
           def sample_delay(choice):
               if choice in delay_map:
                   min_s, max_s = delay_map[choice]
                   return random.randint(min_s, max_s)
               return 0
-
-          # Pre-sample a delay value for each consecutive same-type pair.
-          # Delay only applies between consecutive tasks of the SAME category:
-          #   - install  <-> install  uses delay_between_installs
-          #   - click/surf <-> click/surf uses delay_between_clicks
-          # Mixed pairs (install then click, click then install, etc.) get 0.
           task_delays = [0] * tasks_total
           for i in range(1, tasks_total):
               prev = action_list[i - 1]
@@ -640,7 +576,6 @@ jobs:
                   task_delays[i] = sample_delay(delay_clicks_choice)
               else:
                   task_delays[i] = 0
-
           print("========== CONSECUTIVE-TYPE DELAY PLAN ==========")
           print(f"[Delay] Clicks/Surfs selector : {delay_clicks_choice!r}")
           print(f"[Delay] Installs selector     : {delay_installs_choice!r}")
@@ -648,7 +583,6 @@ jobs:
           for i, d in enumerate(task_delays):
               if d > 0:
                   print(f"[Delay] Task #{i+1} ({action_list[i]}) waits {d}s after previous ({action_list[i-1]})")
-
           mob_opera_urls = {
               "Mob Opera - Techx": "https://dub.sh/techxmbxsmrt",
           }
@@ -683,14 +617,9 @@ jobs:
           opera_ofg_urls = {
               "Opera OfferGate - Ahmad": "https://dub.sh/ahmadxofg",
           }
-
           all_urls = {**mob_opera_urls, **avg_urls, **opera_urls, **opera_one_urls, **opera_gx_urls, **ad_mvn_urls, **opera_ofg_urls}
-
-          # ---------- software type + installer filter of the chosen link, or of a MANUAL link (robust format detection) ----------
           from urllib.parse import urlparse, unquote, parse_qsl
-
           def classify_choice(choice):
-              """Software type + installer filter of one of the built-in links (by its name in the dropdown)."""
               if choice.startswith("Mob Opera") or choice.startswith("Opera - "):
                   return "opera_smart_link", "*Opera*Setup*.exe"
               if choice.startswith("Ad-MVN"):
@@ -702,10 +631,8 @@ jobs:
               if choice.startswith("OperaOne"):
                   return "opera_one", "OperaSetup*.exe"
               return "avg", "*avg*.exe"
-
-          # A manual link is recognised by the tag its path (or one of its query values) ends with
           SUFFIX_TYPES = [
-              # Longer / more specific suffixes MUST come first (xadfxsmrt ends with xsmrt).
+              ("avstxsmrt", "avast",            "*avast*.exe"),
               ("xadfxsmrt", "adfxsmrt",         "*.exe"),
               ("adfxsmrt",  "adfxsmrt",         "*.exe"),
               ("xadmvn",    "ad_mvn",           "*Opera*Setup*.exe"),
@@ -715,9 +642,7 @@ jobs:
               ("xofg",      "opera_one",        "OperaSetup*.exe"),
               ("xavg",      "avg",              "*avg*.exe"),
           ]
-          # Prefer longest match first in the alternation.
           SUFFIX_RE = re.compile(r"(" + "|".join(re.escape(s[0]) for s in SUFFIX_TYPES) + r")\d{0,3}$")
-
           def normalize_manual_url(raw):
               u = (raw or "").strip().strip("\"'").strip()
               u = re.sub("[\u200b\u200c\u200d\u2060\ufeff]", "", u)
@@ -725,13 +650,10 @@ jobs:
               if u and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://", u):
                   u = "https://" + u.lstrip("/")
               return u
-
           def _plain(u):
               u = re.sub(r"#.*$", "", (u or "").strip().lower())
               return re.sub(r"^https?://", "", u).rstrip("/")
-
           def known_link_for(url):
-              """Name of the built-in link this URL is (ignoring scheme, trailing slash and tracking parameters)."""
               full = _plain(url)
               bare = re.sub(r"\?.*$", "", full)
               for name, u in all_urls.items():
@@ -739,7 +661,6 @@ jobs:
                   if k == full or re.sub(r"\?.*$", "", k) == bare:
                       return name
               return None
-
           def manual_tokens(url):
               toks = []
               try:
@@ -757,7 +678,6 @@ jobs:
                   if t:
                       out.append(t)
               return out
-
           def detect_suffix(url):
               for tok in manual_tokens(url):
                   m = SUFFIX_RE.search(tok)
@@ -766,7 +686,6 @@ jobs:
                           if suf == m.group(1):
                               return suf, typ, exe
               return None
-
           link_name = software_choice
           if manual_url:
               target_url = normalize_manual_url(manual_url)
@@ -785,20 +704,18 @@ jobs:
                       print(f"[Manual] Link tag '{hit[0]}' -> {software_type}")
                   else:
                       software_type, exe_filter = "opera_smart_link", "*.exe"
-                      print("[Manual] No known tag (xadfxsmrt/xsmrt/xopx/xopo/xofg/xadmvn/xavg) in the link -> default smart-link handling (generic *.exe)")
+                      print("[Manual] No known tag (avstxsmrt/xadfxsmrt/xsmrt/xopx/xopo/xofg/xadmvn/xavg) in the link -> default smart-link handling (generic *.exe)")
           else:
               if run_manual and not manual_url_input:
                   print("[Manual] 'Run Manual Link' is on but the Manual URL is empty -> using the selected link instead.")
               target_url = all_urls.get(software_choice, opera_ofg_urls.get("Opera OfferGate - Ahmad", "https://dub.sh/ahmadxofg"))
               software_type, exe_filter = classify_choice(software_choice)
           print(f"[Link] name={link_name!r} type={software_type} installer filter={exe_filter}")
-
           def short_os(os_ver):
               if os_ver == "windows-2025": return "Win25"
               elif os_ver == "windows-2022": return "Win22"
               elif os_ver == "windows-11-arm": return "Win11A"
               return "Win" + os_ver.replace("windows-", "").replace("-", "")
-
           def short_software(choice):
               prefix_map = {"Mob Opera": "MOB", "Opera OfferGate": "OFG", "OperaGX": "OPX", "OperaOne": "OPO", "Ad-MVN": "MVN", "AVG": "AVG", "Opera": "OP"}
               for key, prefix in prefix_map.items():
@@ -807,14 +724,7 @@ jobs:
                       list_name = parts[1].replace(" ", "") if len(parts) > 1 else ""
                       return f"{prefix}-{list_name}"
               return choice.replace(" ", "").replace("-", "")
-
           def slug_from_manual_url(url):
-              """Extract a short, name-safe slug from a manual link.
-              https://relinks.pages.dev/markxsmrt  -> markxsmrt
-              https://dub.sh/harrarixsmrt           -> harrarixsmrt
-              https://admaxflow.com/track.php?subid1=adxopx -> adxopx
-              Falls back to MANUAL only if nothing usable is found.
-              """
               from urllib.parse import urlparse, unquote
               GENERIC = {"track", "index", "go", "redirect", "link", "r", "out", "click", "c", "t", "u", "url"}
               try:
@@ -829,10 +739,8 @@ jobs:
                       if last and last not in (".", ".."):
                           last = re.sub(r"\.(html?|php|aspx?)$", "", last, flags=re.I)
                           path_slug = re.sub(r"[^A-Za-z0-9_-]", "", last)
-
                   query_slug = ""
                   if p.query:
-                      # Prefer longer / more distinctive query values (subid, etc.)
                       candidates = []
                       for part in p.query.split("&"):
                           if "=" not in part:
@@ -845,15 +753,12 @@ jobs:
                       if candidates:
                           candidates.sort(key=len, reverse=True)
                           query_slug = candidates[0][:48]
-
-                  # Prefer a meaningful path slug; if path is generic script name, prefer query
                   if path_slug and len(path_slug) >= 2 and path_slug.lower() not in GENERIC:
                       return path_slug[:48]
                   if query_slug:
                       return query_slug
                   if path_slug and len(path_slug) >= 2:
                       return path_slug[:48]
-
                   host = (p.hostname or "").replace("www.", "")
                   host = re.sub(r"[^A-Za-z0-9_-]", "", host.split(".")[0] if host else "")
                   if host and len(host) >= 3:
@@ -861,16 +766,12 @@ jobs:
               except Exception:
                   pass
               return "MANUAL"
-
           short_os_tag = short_os(os_version)
           if manual_url:
               short_sw_tag = slug_from_manual_url(manual_url)
               print(f"[Naming] Manual link detected -> software tag slug: {short_sw_tag}  (from {manual_url})")
           else:
               short_sw_tag = short_software(software_choice)
-
-          # ========== BATCH PROXY GENERATION ==========
-          # generate_all replaced by initial_pct > 0
           pu_early = (os.environ.get("PROXY_USE") or "Both Reuse & Unique IPs").strip().lower()
           if pu_early.startswith("none") or "without proxy" in pu_early:
               without_proxy, reuse_proxies, unique_ip = True, False, False
@@ -897,7 +798,6 @@ jobs:
           mobile = proxy_type == "Mobile"
           is_dc = proxy_type == "Datacenter"
           sticky = os.environ.get("STICKY", "false").lower() == "true"
-
           country_map = {
               "USA": "us", "UK": "gb", "Canada": "ca", "Australia": "au", "Germany": "de", "France": "fr",
               "Brazil": "br", "Mexico": "mx", "Spain": "es", "Vietnam": "vn", "Switzerland": "ch",
@@ -906,12 +806,6 @@ jobs:
           cc_input = "us" if (os.environ.get("PROXY_TYPE", "").strip().lower() in ("manual", "manual no verify")) else country_map.get(country_input, "us")
           skip_country_check = (os.environ.get("PROXY_TYPE", "").strip().lower() in ("manual", "manual no verify"))
           no_verify = (os.environ.get("PROXY_TYPE", "").strip().lower() == "manual no verify")
-
-          # ========== PROXY POOL PLAN ==========
-          # pool_total = tasks + 10-15% extra buffer.
-          # Chunk 0 (initial) = user-selected % of pool_total, generated and uploaded BEFORE any device starts.
-          # Remaining proxies are produced by a continuous feed while devices run.
-          # 0% = no pool; every device generates its proxy on-demand via API keys.
           import math
           raw_pct = os.environ.get("INITIAL_PROXY_POOL", "10%").strip().rstrip("%")
           try:
@@ -937,7 +831,6 @@ jobs:
               if remaining > 0:
                   chunk_size = max(chunk_size, math.ceil(remaining / 40.0))
               chunk_count = math.ceil(remaining / chunk_size) if remaining > 0 else 0
-
           chunk_includes = []
           nxt = initial_target + 1
           for k in range(1, chunk_count + 1):
@@ -947,7 +840,6 @@ jobs:
                   "artifact_name": f"proxy-chunk-{k:03d}", "file_name": f"proxy_chunk_{k:03d}.json",
               })
               nxt = end + 1
-
           preassigned_proxies = []
           without_proxy = without_proxy or ((os.environ.get("PROXY_TYPE", "") or "").strip().lower() in ("none", "none / without proxy")) or ("without" in (os.environ.get("PROXY_TYPE", "") or "").strip().lower())
           pool_active = (initial_pct > 0) and not without_proxy
@@ -962,12 +854,6 @@ jobs:
               print(f"[Pool]   chunk {c['chunk_idx']:>3}: proxies #{c['start_seq']}-#{c['end_seq']} ({c['size']})")
           print("[Pool] Device #N always takes pool proxy #N. API-key generation per device is last-resort only.")
           print("[Matrix] All tasks start with preassigned_proxy=false; devices fetch their proxy from the pool.")
-
-          # ========== POST-LOAD BEHAVIOUR (selector: None / Scroll / Surf / Both) ==========
-          #   Both Surf & Scroll : click tasks scroll, surf tasks surf
-          #   Scroll             : click AND surf tasks scroll
-          #   Surf               : click AND surf tasks surf
-          #   None               : open page only
           beh_raw = (os.environ.get("BEHAVIOUR") or "None").strip()
           beh_l = beh_raw.lower()
           if "both" in beh_l:
@@ -978,7 +864,6 @@ jobs:
               enable_scroll, enable_surf = False, True
           else:
               enable_scroll, enable_surf = False, False
-
           def resolve_behavior(mode):
               if mode == "install":
                   return "none"
@@ -989,17 +874,12 @@ jobs:
               if enable_surf:
                   return "surf"
               return "none"
-
           behavior_list = [resolve_behavior(m) for m in action_list]
           print("========== POST-LOAD BEHAVIOUR ==========")
           print(f"[Behavior] selector={beh_raw!r} -> scroll={enable_scroll} surf={enable_surf}")
-
-          # ========== PROXY USE selector ==========
-          # None / Without Proxy | Reuse Proxies | Unique IPs | Both Reuse & Unique IPs
           pu_raw = (os.environ.get("PROXY_USE") or "Both Reuse & Unique IPs").strip()
           pu_l = pu_raw.lower()
           without_proxy = ("without" in pu_l or pu_l.startswith("none")) and "unique" not in pu_l and "reuse" not in pu_l
-          # clearer:
           if pu_l.startswith("none") or "without proxy" in pu_l:
               without_proxy, reuse_proxies, unique_ip = True, False, False
           elif "both" in pu_l:
@@ -1020,8 +900,6 @@ jobs:
               _b = [b for m, b in zip(action_list, behavior_list) if m == _m]
               if _b:
                   print(f"[Behavior] {_m:<5} tasks: {len(_b)} -> scroll={_b.count('scroll')} surf={_b.count('surf')} none={_b.count('none')}")
-
-          # Visitor profiles: shuffled deck so surfing tasks get DIFFERENT profiles (no repeats until all 100 are used)
           surf_total = behavior_list.count("surf")
           _profile_deck = []
           while len(_profile_deck) < surf_total:
@@ -1031,18 +909,16 @@ jobs:
           _profile_deck = _profile_deck[:surf_total]
           if surf_total:
               print(f"[Surf] {surf_total} surfing task(s) -> {len(set(_profile_deck))} distinct visitor profiles (of 100). Runtime cap 180s, randomised per session, domain-locked.")
-
-          # Where each software's link is EXPECTED to end up: a host, or host/path-part. Edit freely.
           EXPECTED_DEST = {
               "opera_gx": ["opera.com/gx"],
               "opera_one": ["opera.com"],
               "opera_smart_link": ["opera.com"],
               "adfxsmrt": [],
+              "avast": [],
               "ad_mvn": ["opera.com"],
               "avg": ["avg.com"],
           }
           expected_dest = ",".join(EXPECTED_DEST.get(software_type, []))
-          # Table used by live run controls to switch software / link mid-run
           link_table = {n: [u] + list(classify_choice(n)) for n, u in all_urls.items()}
           link_dest = {t: ",".join(v) for t, v in EXPECTED_DEST.items()}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
@@ -1053,17 +929,13 @@ jobs:
               action_mode = action_list[i]
               absolute_idx = i + 1
               batch_idx = (absolute_idx - 1) // num_devices
-
-              # Consecutive same-type delay only (see task_delays plan above)
               delay_sec = task_delays[i] if i < len(task_delays) else 0
-
               behavior = behavior_list[i]
               profile_id = _profile_deck.pop(0) if behavior == "surf" else None
               profile_tag = f"P{profile_id}" if profile_id else ""
               display_name = (f"{absolute_idx}-{short_os_tag}-{short_sw_tag}-{action_mode.capitalize()}"
                               + (f"-{profile_tag}" if profile_tag else "")
                               + ("-Scroll" if behavior == "scroll" else ""))
-
               entry = {
                   "task_index":    absolute_idx,
                   "absolute_idx":  absolute_idx,
@@ -1084,14 +956,11 @@ jobs:
                   "display_name":  display_name,
                   "preassigned_proxy": "false"
               }
-
               includes.append(entry)
               print(f"[Task Queued] {display_name} | Batch: {batch_idx} | Delay: {delay_sec}s | Action: {action_mode} | Post-load: {behavior}")
-
           if not includes:
               print("Error: Valid configuration could not be generated. Exiting.")
               exit(1)
-
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"matrix={json.dumps({'include': includes})}\n")
               f.write(f"tasks_total={tasks_total}\n")
@@ -1111,14 +980,9 @@ jobs:
               f.write("without_proxy=" + ("true" if without_proxy else "false") + "\n")
           print("========== MATRIX STRUCTURE COMPLETE ==========")
           print(f"[Matrix] {len(includes)} tasks queued. Initial proxy pool job generates the first {initial_target} proxies ({initial_pct}%); devices start ONLY after that job finishes.")
-
-
-
   initial_proxy_pool:
     name: "Initial Proxy Pool (user % first)"
     needs: [prepare_matrix, load_inputs]
-    # Always run when there are tasks so remote_session can safely depend on it.
-    # When initial_pct==0 or without-proxy mode the steps become no-ops.
     if: ${{ needs.prepare_matrix.outputs.has_tasks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -1149,7 +1013,6 @@ jobs:
             echo "- Chunk 000 (initial, before devices): **$INITIAL_TARGET** (user %)"
             echo "- Continuous feed: **$CHUNK_COUNT** chunk(s) of up to **$CHUNK_SIZE** (steps Chunk 001 ... Chunk $(printf '%03d' $CHUNK_COUNT))"
           } >> "$GITHUB_STEP_SUMMARY"
-
       - name: "Install Pool Generator Scripts"
         run: |
           python3 -m pip install --quiet "requests[socks]" urllib3 || true
@@ -1289,7 +1152,6 @@ jobs:
               elif (":" in item or "@" in item or "://" in item or "." in item) and len(item) > 5:
                   manual_proxies.append(item)
           def _normalise_ipv6_host(h):
-              """Return IPv6 addresses bracket-enclosed for use in URLs/proxy args."""
               h = h.strip()
               if h.startswith("[") and h.endswith("]"):
                   return h
@@ -1355,8 +1217,6 @@ jobs:
                   return {"username": "", "password": "", "host": h, "port": int(pt)}
               return None
           def validate_proxy(pinfo):
-              """Validate proxy and detect which scheme Edge can use (http vs socks5).
-              Mobile/residential providers often expose SOCKS5; forcing http:// causes ERR_NO_SUPPORTED_PROXIES in Edge."""
               if (os.environ.get("PROXY_TYPE", "") or "").strip().lower() == "manual no verify":
                   return {
                       "ok": True,
@@ -1428,10 +1288,6 @@ jobs:
           GOLOGIN_API = "https://api.gologin.com"
           _logged_gologin_shape = {"done": False}
           def make_gologin(seq, cc, name, tries):
-              """Create a GoLogin *profile* first, then attach a high-quality
-              Gologin proxy to that profile and extract the credentials.
-              This avoids the standalone ~100-proxy creation limit because
-              proxies bound to profiles are not counted the same way."""
               key = gologin_keys[(seq // 15 + tries) % len(gologin_keys)]
               hdrs = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
               say(f"      - GoLogin API key ...{key[-6:]} -> PROFILE-based proxy '{name}' (country={cc}, type={proxy_type})")
@@ -1731,21 +1587,16 @@ jobs:
           cat > report_pool.py <<'REPORT_PY_EOF'
           import os, json, glob
           from collections import Counter
-          
-          
           def geti(k, d=0):
               try:
                   return int(os.environ.get(k, str(d)))
               except Exception:
                   return d
-          
-          
           POOL_TOTAL = geti("POOL_TOTAL")
           TASKS_TOTAL = geti("TASKS_TOTAL")
           INITIAL = geti("INITIAL_TARGET")
           EXTRA_PCT = geti("EXTRA_PCT")
           CHUNKS = geti("CHUNK_COUNT") + 1
-          
           chunks, proxies = [], []
           for fp in sorted(glob.glob("**/proxy_chunk_*.json", recursive=True)):
               try:
@@ -1755,11 +1606,8 @@ jobs:
                   proxies.extend(d.get("proxies", []))
               except Exception as e:
                   print(f"[Report] could not read {fp}: {e}")
-          
           seqs = {p["seq"] for p in proxies}
           missing = [s for s in range(1, POOL_TOTAL + 1) if s not in seqs]
-          
-          
           def ranges(nums):
               out, start, prev = [], None, None
               for n in nums:
@@ -1773,13 +1621,10 @@ jobs:
               if start is not None:
                   out.append((start, prev))
               return ", ".join(f"#{a}" if a == b else f"#{a}-#{b}" for a, b in out)
-          
-          
           total = len(proxies)
           pct = (total / POOL_TOTAL * 100.0) if POOL_TOTAL else 0.0
           countries = Counter(p.get("country_code", "?") for p in proxies)
           sources = Counter(p.get("source", "?") for p in proxies)
-          
           lines = []
           lines.append("# Proxy Pool - Final Report\n")
           lines.append(f"| Metric | Value |\n|---|---|")
@@ -1804,14 +1649,12 @@ jobs:
           lines.append("These proxies are never deleted by this workflow.\n")
           names = [p["name"] for p in sorted(proxies, key=lambda x: x["seq"])]
           lines.append("```\n" + "\n".join(names) + "\n```" if names else "_none_")
-          
           report = "\n".join(lines)
           print(report)
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a", encoding="utf-8") as fh:
                   fh.write(report + "\n")
-          
           if missing:
               print(f"::warning title=Proxy Pool::{len(missing)} proxy number(s) missing: {ranges(missing)}")
           print(f"::notice title=Proxy Pool::{total}/{POOL_TOTAL} generated ({pct:.1f}%)")
@@ -1826,7 +1669,6 @@ jobs:
             gen_chunk.py
             report_pool.py
           retention-days: 1
-
       - name: "Chunk 000 - Generate (initial %)"
         if: ${{ needs.prepare_matrix.outputs.pool_active == 'true' && fromJSON(needs.prepare_matrix.outputs.initial_target) > 0 }}
         id: gen000
@@ -1845,7 +1687,6 @@ jobs:
           STICKY: 'true'
           PRIOR_DIR: '.'
         run: python3 gen_chunk.py
-
       - name: "Chunk 000 - Upload to pool (proxy-chunk-000)"
         if: ${{ always() && steps.gen000.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
@@ -1854,7 +1695,6 @@ jobs:
           path: proxy_chunk_000.json
           retention-days: 1
           if-no-files-found: ignore
-
       - name: "Initial pool ready - device runners may proceed"
         if: ${{ always() }}
         run: |
@@ -1874,8 +1714,6 @@ jobs:
           fi
           echo " Continuous feed (if any) continues in the separate proxy_feed job."
           echo "============================================================"
-
-
   proxy_feed:
     name: "Proxy Feed - Chunk ${{ matrix.chunk_idx }}"
     needs: [prepare_matrix, initial_proxy_pool, load_inputs]
@@ -1893,12 +1731,10 @@ jobs:
         with:
           name: pool-scripts
           path: .
-
       - name: "Zero-pad chunk id (keeps proxy-chunk-NNN naming identical to before)"
         id: pad
         shell: bash
         run: printf "idx=%03d\n" ${{ matrix.chunk_idx }} >> "$GITHUB_OUTPUT"
-
       - name: "Chunk ${{ matrix.chunk_idx }} - Generate (continuous feed)"
         id: gen
         continue-on-error: true
@@ -1917,7 +1753,6 @@ jobs:
           STICKY: 'true'
           PRIOR_DIR: '.'
         run: python3 gen_chunk.py
-
       - name: "Chunk ${{ matrix.chunk_idx }} - Upload to pool (proxy-chunk-${{ steps.pad.outputs.idx }})"
         if: ${{ !cancelled() && steps.gen.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
@@ -1926,7 +1761,6 @@ jobs:
           path: proxy_chunk_*.json
           retention-days: 1
           if-no-files-found: ignore
-
   proxy_feed_report:
     name: "Proxy Pool - Final Report"
     needs: [prepare_matrix, initial_proxy_pool, proxy_feed]
@@ -1938,7 +1772,6 @@ jobs:
         with:
           name: pool-scripts
           path: .
-
       - name: "Download all available proxy-chunk artifacts"
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -1946,7 +1779,6 @@ jobs:
           pattern: proxy-chunk-*
           path: .
           merge-multiple: true
-
       - name: "Final Pool Report"
         env:
           TASKS_TOTAL: ${{ needs.prepare_matrix.outputs.tasks_total }}
@@ -1955,22 +1787,16 @@ jobs:
           EXTRA_PCT: ${{ needs.prepare_matrix.outputs.extra_pct }}
           CHUNK_COUNT: ${{ needs.prepare_matrix.outputs.chunk_count }}
         run: python3 report_pool.py
-
   remote_session:
     name: ${{ matrix.display_name }}
-    # GitHub cannot start a dependent job while another job is still running, and the combined Proxy Pool job
-    # keeps running (continuous feed). So device runners start alongside it and the FIRST step below holds
-    # each device at a gate until the initial 5% chunk exists. No device does any work before that.
     needs: [prepare_matrix, initial_proxy_pool, load_inputs]
     if: ${{ needs.prepare_matrix.outputs.has_tasks == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(fromJSON(needs.load_inputs.outputs.cfg).num_devices) }}
       matrix: ${{ fromJson(needs.prepare_matrix.outputs.matrix) }}
-
     steps:
       - name: Apply Live Run Plan
         # SL_LIVE_PLAN (the dashboard shows its Live button when it finds this marker)
@@ -1986,7 +1812,6 @@ jobs:
         run: |
           import os, re, json, time, urllib.request
           from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, urlencode
-
           worker_root = "https://zero-trust.techxstudioyt.workers.dev"
           gh_token = (os.environ.get("GITHUB_TOKEN") or "").strip()
           if not gh_token:
@@ -1998,7 +1823,6 @@ jobs:
                      "X-GitHub-Repo": os.environ.get("GITHUB_REPOSITORY", ""),
                      "X-GitHub-Run-Id": os.environ.get("GITHUB_RUN_ID", "")}
           headers["Authorization"] = "Bearer " + gh_token
-
           def call(op, body=None):
               last_error = None
               for attempt in range(3):
@@ -2015,9 +1839,6 @@ jobs:
                       print("[Live] dashboard request failed:", e)
                       time.sleep(3)
               return {"error": str(last_error or "dashboard request failed")}
-
-          # Read the current saved plan before claiming. Presence, not truthiness,
-          # decides whether a partial edit overrides the original input (so 0 is valid).
           plan_snapshot = call("plan")
           plan_inputs = plan_snapshot.get("inputs") if isinstance(plan_snapshot, dict) else {}
           plan_inputs = plan_inputs if isinstance(plan_inputs, dict) else {}
@@ -2032,13 +1853,10 @@ jobs:
           if not plan or plan.get("error"):
               print("::error::Live plan claim failed; refusing to silently use stale runner settings: " + str(plan.get("error") if isinstance(plan, dict) else "no response"))
               raise SystemExit(1)
-
           out = {}
           edits = plan.get("inputs") or {}
           now = {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in json.loads(os.environ.get("ORIG_INPUTS") or "{}").items()}
           now.update(edits)
-          # Export explicit presence flags so empty/false/zero edits are not lost
-          # through GitHub expression fallbacks to the original matrix values.
           for key, var, flag in (("getscreen_email", "LIVE_EMAIL", "LIVE_EMAIL_SET"),
                                  ("keep_alive_duration", "LIVE_KEEP", "LIVE_KEEP_SET"),
                                  ("apply_masking", "LIVE_MASK", "LIVE_MASK_SET")):
@@ -2050,26 +1868,16 @@ jobs:
               out["LIVE_SKIP"] = "1"
           elif plan.get("mode") in ("install", "click", "surf"):
               out["LIVE_ACTION"] = plan["mode"]
-
           t = json.loads(os.environ.get("LINK_TABLE") or "{}")
           links = t.get("links", {}) if isinstance(t, dict) else {}
-
-          # Resolve ALL effective values for every job, not only when this job
-          # received a partial-edit delta. A normal new run can also have
-          # run_manual_link=true and a populated manual URL in ORIG_INPUTS.
           def live_bool(value):
               if isinstance(value, bool):
                   return value
               return str(value or "").strip().lower() in ("true", "1", "yes", "on")
-
           manual_enabled = live_bool(now.get("run_manual_link", "false"))
           manual = re.sub(r"\s+", "", str(now.get("manual_software_url", "") or "")).strip()
           choice = re.sub(r"^\d+\.?\s*", "", str(now.get("software_choice", "") or "")).strip()
           hit = None
-
-          # Match the existing matrix-generation contract: an enabled manual
-          # toggle with no URL falls back to the selected built-in software link.
-          # It must not abort every matrix job when a valid choice is available.
           if manual_enabled and manual:
               if not re.match(r"^https?://", manual, re.IGNORECASE):
                   manual = "https://" + manual.lstrip("/")
@@ -2095,14 +1903,12 @@ jobs:
           if hit:
               out["LIVE_URL"], out["LIVE_SW"], out["LIVE_EXE"] = hit
               out["LIVE_DEST"] = t.get("dest", {}).get(hit[1], "") or "-"
-              # Every dashboard short-link visit must carry the actual run ticket.
               parts = urlsplit(out["LIVE_URL"])
               query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in ("rid", "job")]
               run_no = os.environ.get("GITHUB_RUN_NUMBER", "").strip()
               if run_no:
                   query.append(("rid", run_no))
               out["LIVE_URL"] = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query, doseq=True), parts.fragment))
-
           if hit:
               name = manual.split("?")[0].split("#")[0].rstrip("/").split("/")[-1] if manual else choice.split("-")[-1]
               out["LIVE_TAG"] = re.sub(r"[^A-Za-z0-9]", "", name)[:20] or "link"
@@ -2110,8 +1916,6 @@ jobs:
           mode = "Skipped" if effective_mode == "skip" else effective_mode.capitalize()
           out["LIVE_MODE"] = effective_mode
           out["LIVE_LABEL"] = "%s %s" % (mode, out.get("LIVE_TAG", ""))
-
-          # Save the effective dashboard URL per matrix job. The Worker resolves it to sl_links.
           if out.get("LIVE_URL") and effective_mode in ("install", "click", "surf"):
               tag_result = call("tag", {
                   "job": job,
@@ -2122,16 +1926,13 @@ jobs:
               if not isinstance(tag_result, dict) or not tag_result.get("ok"):
                   detail = tag_result.get("error", "Worker did not confirm the per-job dashboard link") if isinstance(tag_result, dict) else "invalid Worker response"
                   print("::warning::Could not register this job's effective dashboard link: " + str(detail))
-
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
               for k, v in out.items():
                   fh.write("%s=%s\n" % (k, v))
           print("[Live] overridden:", ", ".join(out) or "none")
-
       - name: "Live: ${{ env.LIVE_LABEL }}"
         shell: pwsh
         run: Write-Host "This job runs as $env:LIVE_LABEL"
-
       - name: Device Spawn Delay (Batch Intermission)
         if: env.LIVE_SKIP != '1'
         shell: python
@@ -2141,15 +1942,12 @@ jobs:
           ABSOLUTE_IDX: ${{ matrix.absolute_idx }}
         run: |
           import os, time
-
           try:
               delay = int(os.environ.get("DELAY_SECONDS", "0"))
           except Exception:
               delay = 0
-
           batch = os.environ.get("BATCH_IDX", "0")
           idx = os.environ.get("ABSOLUTE_IDX", "1")
-
           if delay > 0:
               print(f"--- CONSECUTIVE SAME-TYPE DELAY ACTIVE ---")
               print(f"Device {idx} (Batch {batch}).")
@@ -2159,7 +1957,6 @@ jobs:
               print("Consecutive-type delay complete. Proceeding with payload tasks.")
           else:
               print(f"Device {idx} (Batch {batch}) requires no consecutive-type delay. Executing immediately.")
-
       - name: "Download Initial Proxy Chunk (official action - avoids 403)"
         if: ${{ needs.prepare_matrix.outputs.pool_active == 'true' && fromJSON(needs.prepare_matrix.outputs.initial_target) > 0 }}
         uses: actions/download-artifact@v4
@@ -2167,7 +1964,6 @@ jobs:
           name: proxy-chunk-000
           path: ${{ runner.temp }}/proxy_pool
         continue-on-error: true
-
       - name: "Download all available proxy-chunk artifacts"
         if: "env.LIVE_SKIP != '1' && (needs.prepare_matrix.outputs.pool_active == 'true')"
         continue-on-error: true
@@ -2176,7 +1972,6 @@ jobs:
           pattern: proxy-chunk-*
           path: ${{ runner.temp }}/proxy_pool
           merge-multiple: true
-
       - name: "List downloaded pool files (debug)"
         if: "env.LIVE_SKIP != '1' && (needs.prepare_matrix.outputs.pool_active == 'true')"
         shell: bash
@@ -2185,7 +1980,6 @@ jobs:
           echo "--- tree ---"
           find "${RUNNER_TEMP}/proxy_pool" -type f 2>/dev/null | head -50 || echo "(no proxy_pool dir yet)"
           find "${RUNNER_TEMP}" -name 'proxy_chunk_*.json' 2>/dev/null | head -50 || true
-
       - name: Acquire Proxy From Pool (local-first, multi-method, no on-device API)
         if: env.LIVE_SKIP != '1'
         shell: python
@@ -2208,16 +2002,13 @@ jobs:
         run: |
           import os, sys, json, time, io, zipfile, subprocess, glob, random, re
           import urllib.request, urllib.error
-
           def say(m=""):
               print(m, flush=True)
-
           def geti(k, d=0):
               try:
                   return int(os.environ.get(k, str(d)))
               except Exception:
                   return d
-
           TASK = geti("TASK_INDEX", 1)
           TASKS_TOTAL = geti("TASKS_TOTAL")
           POOL_TOTAL = geti("POOL_TOTAL")
@@ -2240,12 +2031,10 @@ jobs:
           }
           REUSE = os.environ.get("REUSE_PROXIES", "false").lower() == "true"
           UNIQUE = os.environ.get("UNIQUE_IP", "false").lower() == "true"
-
           def set_env(k, v):
               if GH_ENV:
                   with open(GH_ENV, "a", encoding="utf-8") as f:
                       f.write(f"{k}={v}\n")
-
           def finish_ok(chosen, origin):
               if len(chosen.get("password", "")) >= 8:
                   print(f"::add-mask::{chosen['password']}", flush=True)
@@ -2263,7 +2052,6 @@ jobs:
               say(f"[Pool]   provider : {chosen.get('source')}")
               say("[Pool] API-key generation will NOT be used for this device.")
               sys.exit(0)
-
           def finish_none(reason):
               say(f"[Pool] RESULT: no pool proxy for device #{TASK} ({reason})")
               say("[Pool] -> Pool mode is ON: API-key generation on the device is DISABLED.")
@@ -2271,27 +2059,20 @@ jobs:
                   "API keys are only used by the Initial Proxy Pool / Proxy Feed jobs, not by device runners.")
               set_env("POOL_PROXY_SOURCE", "none")
               sys.exit(1)
-
           say("=" * 72)
           say(f" DEVICE #{TASK}: ACQUIRE PROXY FROM POOL")
           say("=" * 72)
           say(f"[Pool] Needs proxy number      : #{TASK}  (pool = tasks {TASKS_TOTAL} + spares {max(0, POOL_TOTAL - TASKS_TOTAL)} = {POOL_TOTAL})")
           say(f"[Pool] Initial target          : {INITIAL} | chunk_size={CHUNK_SIZE} | reuse={REUSE} | unique_ip={UNIQUE}")
-
           if not POOL_ENABLED:
               say("[Pool] Pool is disabled. Device may use on-demand API generation later.")
               set_env("POOL_PROXY_SOURCE", "none")
               sys.exit(0)
-
           if os.path.isfile(OUT):
               try:
                   os.remove(OUT)
               except Exception:
                   pass
-
-          # ------------------------------------------------------------------
-          # LOCAL DISCOVERY (primary path - avoids GitHub API 403 storms)
-          # ------------------------------------------------------------------
           def local_search_roots():
               roots = [
                   os.path.join(TEMP, "proxy_pool"),
@@ -2300,7 +2081,6 @@ jobs:
                   os.getcwd(),
                   os.path.join(os.getcwd(), "proxy_pool"),
               ]
-              # download-artifact@v4 with pattern may create one subdir per artifact
               base = os.path.join(TEMP, "proxy_pool")
               if os.path.isdir(base):
                   try:
@@ -2311,9 +2091,7 @@ jobs:
                   except Exception:
                       pass
               return roots
-
           def load_all_local():
-              """Return dict seq -> proxy from every proxy_chunk_*.json found on disk."""
               found = {}
               files = []
               for root in local_search_roots():
@@ -2321,7 +2099,6 @@ jobs:
                       continue
                   files.extend(glob.glob(os.path.join(root, "proxy_chunk_*.json")))
                   files.extend(glob.glob(os.path.join(root, "**", "proxy_chunk_*.json"), recursive=True))
-              # de-dupe paths
               seen_fp = set()
               for fp in files:
                   fp = os.path.normpath(fp)
@@ -2341,20 +2118,13 @@ jobs:
                   except Exception as e:
                       say(f"[Pool] LOCAL skip {fp}: {type(e).__name__}: {e}")
               return found
-
-          # ------------------------------------------------------------------
-          # BACKUP METHOD 1: gh CLI (often works when raw REST hits 403)
-          # ------------------------------------------------------------------
           def fetch_via_gh_cli():
-              """Download all proxy-chunk-* artifacts for this run into TEMP/proxy_pool using gh."""
               dest = os.path.join(TEMP, "proxy_pool")
               os.makedirs(dest, exist_ok=True)
               if not TOKEN or not REPO or not RUN_ID:
                   return False
               env = os.environ.copy()
               env["GH_TOKEN"] = TOKEN
-              # gh run download <run-id> -n proxy-chunk-000 -D dest
-              # Try downloading known chunk names; ignore failures
               ok_any = False
               max_chunk = 0
               if CHUNK_SIZE > 0 and POOL_TOTAL > INITIAL:
@@ -2380,14 +2150,9 @@ jobs:
                   except Exception as e:
                       say(f"[Pool] gh CLI {name} error: {type(e).__name__}: {e}")
               return ok_any
-
-          # ------------------------------------------------------------------
-          # BACKUP METHOD 2: REST API with heavy 403 backoff
-          # ------------------------------------------------------------------
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *a, **k):
                   return None
-
           def gh_json(url, retries=8):
               last = None
               for i in range(retries):
@@ -2397,7 +2162,6 @@ jobs:
                           return json.loads(r.read())
                   except urllib.error.HTTPError as e:
                       last = e
-                      # 403 is common under parallel load - back off hard
                       if e.code in (403, 404, 429, 500, 502, 503, 504) and i < retries - 1:
                           wait = min(60, 3 + i * 5 + random.randint(0, 4))
                           say(f"[Pool] REST {e.code} on list/get - backoff {wait}s (try {i+1}/{retries})")
@@ -2413,7 +2177,6 @@ jobs:
               if last:
                   raise last
               return {}
-
           def list_artifacts_rest(name=None):
               arts = []
               page = 1
@@ -2433,7 +2196,6 @@ jobs:
                       break
                   page += 1
               return arts
-
           def download_zip_rest(art_id):
               url = f"{API}/repos/{REPO}/actions/artifacts/{art_id}/zip"
               opener = urllib.request.build_opener(NoRedirect)
@@ -2461,7 +2223,6 @@ jobs:
               if last_err:
                   raise last_err
               raise RuntimeError("download_zip_rest failed")
-
           def fetch_via_rest():
               dest = os.path.join(TEMP, "proxy_pool")
               os.makedirs(dest, exist_ok=True)
@@ -2488,17 +2249,12 @@ jobs:
                   except Exception as e:
                       say(f"[Pool] REST download {name} failed: {type(e).__name__}: {e}")
               return ok
-
           def chunk_for(seq):
               if INITIAL <= 0:
                   return 0
               if seq <= INITIAL:
                   return 0
               return 1 + (seq - INITIAL - 1) // CHUNK_SIZE
-
-          # ------------------------------------------------------------------
-          # IP claim (unique IP)
-          # ------------------------------------------------------------------
           def _ipc_api(method, path, body=None):
               data = json.dumps(body).encode() if body is not None else None
               headers = dict(HDR)
@@ -2515,7 +2271,6 @@ jobs:
                       return e.code, b""
               except Exception as e:
                   return 0, str(e).encode()
-
           def ip_claim(ip):
               repo = REPO
               sha = os.environ.get("GITHUB_SHA", "")
@@ -2536,9 +2291,7 @@ jobs:
                   if st2 == 200:
                       return "taken"
               return "error"
-
           def probe_proxy(p):
-              """Device-time proxy probe. Tries http and socks5; records working scheme for Edge."""
               try:
                   import requests, urllib3
               except ImportError:
@@ -2589,7 +2342,6 @@ jobs:
                               pass
                       time.sleep(1)
               return None
-
           def try_candidate(p, origin, idx, total):
               seq = p.get("seq")
               say(f"[Pool] Candidate {idx}/{total}: proxy #{seq} '{p.get('name')}' ({origin}) - pool IP: {p.get('ip')}")
@@ -2607,7 +2359,6 @@ jobs:
                   say(f"[Pool]   exit IP CHANGED: {p.get('ip')} -> {now_ip} (counts as new unique IP)")
               else:
                   say(f"[Pool]   exit IP verified: {now_ip}")
-
               claim = "off"
               if UNIQUE:
                   claim = ip_claim(now_ip)
@@ -2618,7 +2369,6 @@ jobs:
                       say(f"[Pool]   -> IP {now_ip} claimed uniquely for this device.")
                   else:
                       say("::warning title=Unique IP::Claim API unavailable - continuing without hard uniqueness.")
-
               rec = dict(p)
               rec["ip_pool_recorded"] = p.get("ip")
               rec["ip"] = now_ip
@@ -2628,40 +2378,29 @@ jobs:
               rec["ip_claim"] = claim
               if info.get("scheme"):
                   rec["scheme"] = info["scheme"]
-              # Ensure server fields for downstream
               host = p.get("host") or ""
               port = p.get("port") or 80
-              # Prefer scheme validated on device if we probed socks vs http
               sch = (p.get("scheme") or rec.get("scheme") or "http").lower()
               if "sock" in sch:
                   sch = "socks5"
               else:
                   sch = "http"
               rec["scheme"] = sch
-              # Edge-safe: never put user:pass into server_with_proto
               rec["server_with_proto"] = f"{sch}://{host}:{port}"
               rec["server"] = f"{host}:{port}"
               rec["host"] = host
               rec["port"] = port
               return rec
-
-          # ------------------------------------------------------------------
-          # MAIN LOOP: local -> gh CLI -> REST, retry until deadline
-          # ------------------------------------------------------------------
           deadline = time.time() + WAIT_MIN * 60
           tried_methods = set()
           attempt = 0
           _tried_seqs = set()
-
           while time.time() < deadline:
               attempt += 1
               say("")
               say(f"[Pool] --- acquisition attempt {attempt} ({int(deadline - time.time())}s left) ---")
-
               pool_map = load_all_local()
               say(f"[Pool] Local map size: {len(pool_map)} proxies")
-
-              # If we don't have the primary seq yet, try backups
               need_seq = TASK if TASK <= POOL_TOTAL else None
               have_primary = need_seq is not None and need_seq in pool_map
               if not have_primary and len(pool_map) < max(1, min(INITIAL, POOL_TOTAL)):
@@ -2674,9 +2413,7 @@ jobs:
                           say(f"[Pool] gh CLI method error: {type(e).__name__}: {e}")
                       pool_map = load_all_local()
                       say(f"[Pool] Local map after gh: {len(pool_map)}")
-
                   if need_seq not in pool_map and ("rest" not in tried_methods or attempt % 4 == 0):
-                      # Stagger REST across devices to reduce 403 stampede
                       stagger = (TASK % 15) + random.randint(0, 5)
                       say(f"[Pool] Backup method: REST API (stagger {stagger}s)...")
                       time.sleep(stagger)
@@ -2687,20 +2424,16 @@ jobs:
                           say(f"[Pool] REST method error: {type(e).__name__}: {e}")
                       pool_map = load_all_local()
                       say(f"[Pool] Local map after REST: {len(pool_map)}")
-
               if not pool_map:
                   say("[Pool] No proxies on disk yet - waiting 20s for pool uploads...")
                   time.sleep(20)
                   continue
-
-              # Build candidate order
               candidates = []
               if need_seq and need_seq in pool_map:
                   candidates.append((pool_map[need_seq], "primary"))
               if REUSE:
                   seqs = sorted(pool_map.keys())
                   if seqs:
-                      # start after primary
                       if need_seq and need_seq in pool_map:
                           start_i = seqs.index(need_seq) + 1
                       else:
@@ -2711,21 +2444,16 @@ jobs:
                               continue
                           candidates.append((pool_map[seq], f"reuse #{seq}"))
               else:
-                  # try a few spares beyond tasks
                   for sp in range(TASKS_TOTAL + 1, min(POOL_TOTAL, TASKS_TOTAL + 15) + 1):
                       if sp in pool_map:
                           candidates.append((pool_map[sp], f"spare #{sp}"))
-
               if not candidates and pool_map:
-                  # any available
                   for seq in sorted(pool_map.keys())[:20]:
                       candidates.append((pool_map[seq], f"available #{seq}"))
-
               say(f"[Pool] Trying up to {min(len(candidates), 40)} candidates...")
               for i, (cand, how) in enumerate(candidates[:40], 1):
                   seq = cand.get("seq")
                   if seq in _tried_seqs and how.startswith("primary") is False:
-                      # allow primary retry if IP probe failed earlier
                       pass
                   if seq in _tried_seqs and attempt == 1:
                       continue
@@ -2733,27 +2461,20 @@ jobs:
                   accepted = try_candidate(cand, how, i, min(len(candidates), 40))
                   if accepted:
                       finish_ok(accepted, how)
-
-              # If primary missing and continuous feed may still be running, wait
               if need_seq and need_seq not in pool_map:
                   c = chunk_for(need_seq)
                   say(f"[Pool] Proxy #{need_seq} not in local map yet (expected chunk {c}). Waiting 25s...")
                   time.sleep(25)
-                  # force another backup fetch next loop
                   if c > 0:
                       tried_methods.discard("gh")
                       tried_methods.discard("rest")
                   continue
-
-              # Had candidates but all unhealthy / unique-ip rejected
               say("[Pool] All current candidates rejected. Refreshing pool and retrying in 20s...")
               time.sleep(20)
               tried_methods.discard("gh")
               tried_methods.discard("rest")
               _tried_seqs.clear()
-
           finish_none(f"timeout after {WAIT_MIN} min with no usable pool proxy")
-
       - name: Runner Proxy & Identity Provisioning
         if: env.LIVE_SKIP != '1'
         shell: python
@@ -2795,7 +2516,6 @@ jobs:
           PRE_KB: ${{ matrix.windows_keyboard }}
         run: |
           import os, time, sys, uuid, json, re, random
-
           try:
               import requests
               import urllib3
@@ -2804,17 +2524,10 @@ jobs:
               subprocess.check_call([sys.executable, "-m", "pip", "install", "requests", "urllib3", "--quiet"])
               import requests
               import urllib3
-
           urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-          # ------------------------------------------------------------------
-          # 1) Use the proxy claimed from the pool by the previous step.
-          # 2) Otherwise (no proxy from pool) fall back to API-key generation below.
-          # ------------------------------------------------------------------
           active_proxy = None
           use_proxy = False
           absolute_idx = int(os.environ.get("ABSOLUTE_IDX", "1"))
-
           pool_file = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "pool_proxy.json")
           if os.path.isfile(pool_file):
               try:
@@ -2831,7 +2544,6 @@ jobs:
                           _sch = "http"
                   if _host and _port:
                       _swp = f"{_sch}://{_host}:{_port}"
-                  # strip any accidental credentials from server string
                   if "@" in str(_swp):
                       if "://" in _swp:
                           _sch2, rest = _swp.split("://", 1)
@@ -2866,7 +2578,6 @@ jobs:
                   active_proxy = None
           else:
               print("[ProxyPool] No pool proxy file present for this device.")
-
           preassigned = os.environ.get("PREASSIGNED", "false").lower() == "true"
           if active_proxy is not None:
               print("[ProxyPool] Pool proxy in use -> skipping on-demand API key generation.")
@@ -2891,14 +2602,12 @@ jobs:
               use_proxy = True
               print(f"Pre-assigned: {active_proxy['proxy_type_label']} -> IP {active_proxy['ip']} ({active_proxy['country_code']})")
           else:
-              # ---- Pool-mode guard: never burn API keys on the device when a pool is active ----
               pool_active = os.environ.get("POOL_ACTIVE", "false").lower() == "true"
               if pool_active:
                   print("::error title=No pool proxy::POOL is enabled but this device has no pool_proxy.json. "
                         "API-key generation on device runners is disabled to protect rate limits. "
                         "Only the Initial Proxy Pool / Proxy Feed jobs may call provider APIs.")
                   sys.exit(1)
-
               proxy_input = os.environ.get("API_KEY_INPUT", "").strip()
               without_proxy = os.environ.get("WITHOUT_PROXY", "false").lower() == "true"
               country_input = os.environ.get("COUNTRY", "USA")
@@ -2914,28 +2623,23 @@ jobs:
               sticky = os.environ.get("STICKY", "false").lower() == "true"
               absolute_idx = int(os.environ.get("ABSOLUTE_IDX", "1")) - 1
               task_index = int(os.environ.get("TASK_INDEX", "1"))
-
               try:
                   num_installs = int(os.environ.get("NUM_INSTALLS", "0"))
               except ValueError:
                   num_installs = 0
-
               try:
                   num_clicks = int(os.environ.get("NUM_CLICKS", "0"))
               except ValueError:
                   num_clicks = 0
-
               try:
                   num_surfs = int(os.environ.get("NUM_SURFS", "0"))
               except ValueError:
                   num_surfs = 0
-
               tasks_total = num_installs + num_clicks + num_surfs
               short_os = os.environ.get("SHORT_OS", "OS")
               short_sw = os.environ.get("SHORT_SW", "SW")
               action_cap = os.environ.get("ACTION", "task").capitalize()
               profile_tag = os.environ.get("PROFILE_TAG", "").strip()
-
               country_map = {
                   "USA": "us", "UK": "gb", "Canada": "ca", "Australia": "au", "Germany": "de", "France": "fr",
                   "Brazil": "br", "Mexico": "mx", "Spain": "es", "Vietnam": "vn", "Switzerland": "ch",
@@ -2945,13 +2649,11 @@ jobs:
               geo_manual = country_input.strip().lower() == "manual"
               if geo_manual:
                   fallback_country_input = "No Fallback"
-
               def country_code_to_locale(cc):
                   _map = {"US": "en-US", "GB": "en-GB", "CA": "en-CA", "AU": "en-AU", "DE": "de-DE",
                           "FR": "fr-FR", "BR": "pt-BR", "MX": "es-MX", "ES": "es-ES", "VN": "vi-VN",
                           "CH": "de-CH", "ID": "id-ID", "IT": "it-IT", "NL": "nl-NL", "PL": "pl-PL"}
                   return _map.get(cc.upper(), "en-US")
-
               def country_code_to_keyboard(cc):
                   _map = {"US": "0409:00000409", "GB": "0809:00000809", "CA": "1009:00000409",
                           "AU": "0C09:00000409", "DE": "0407:00000407", "FR": "040C:0000040C",
@@ -2959,7 +2661,6 @@ jobs:
                           "VN": "042A:0000042A", "CH": "0807:00000807", "ID": "0421:00000409",
                           "IT": "0410:00000410", "NL": "0413:00020409", "PL": "0415:00000415"}
                   return _map.get(cc.upper(), "0409:00000409")
-
               def tz_to_windows_tz(iana_tz):
                   _map = {"America/New_York": "Eastern Standard Time", "America/Chicago": "Central Standard Time",
                           "America/Denver": "Mountain Standard Time", "America/Phoenix": "US Mountain Standard Time",
@@ -2976,32 +2677,16 @@ jobs:
                           "Australia/Sydney": "AUS Eastern Standard Time", "Australia/Melbourne": "AUS Eastern Standard Time",
                           "Australia/Perth": "W. Australia Standard Time", "Australia/Brisbane": "E. Australia Standard Time"}
                   return _map.get(iana_tz, "UTC")
-
-              # Known ISO2 codes we support for geotarget / masking
               _SUPPORTED_CCS = {"US", "GB", "CA", "AU", "DE", "FR", "BR", "MX", "ES", "VN", "CH", "ID", "IT", "NL", "PL"}
-
               def extract_country_from_proxy_str(raw):
-                  """Primary method: pull a country code embedded in the proxy string/username.
-                  Handles patterns like:
-                    scrapeops.country=fr.sticky_session=...
-                    Vkr4HWcd-geo-FR-sid-...
-                    user-country-fr-session-xxx
-                    country=fr / country-fr / geo=FR / geo-FR / cc=fr / region=fr
-                  Returns uppercase ISO2 or None.
-                  """
                   if not raw:
                       return None
                   s = str(raw)
                   patterns = [
-                      # explicit key=value (highest confidence)
                       r"(?:^|[._\-/?&=])(?:country|geo|cc|region|loc|gl|countrycode|country_code)[=:_\-]([a-zA-Z]{2})(?:[._\-/?&=]|$)",
-                      # geo-FR / geo_FR / -geo-fr- style tokens
                       r"(?:^|[._\-])geo[=:_\-]([a-zA-Z]{2})(?:[._\-]|$)",
-                      # country-fr / country_fr
                       r"(?:^|[._\-])country[=:_\-]([a-zA-Z]{2})(?:[._\-]|$)",
-                      # -cc-fr-
                       r"(?:^|[._\-])cc[=:_\-]([a-zA-Z]{2})(?:[._\-]|$)",
-                      # trailing / embedded -FR- or _fr_ when flanked by separators (lower confidence)
                       r"(?:^|[._\-])([a-zA-Z]{2})(?:[._\-](?:sid|session|sticky|ttl|pre|residential|mobile|datacenter|id)\b)",
                   ]
                   for pat in patterns:
@@ -3010,13 +2695,10 @@ jobs:
                           cc = m.group(1).upper()
                           if cc in _SUPPORTED_CCS:
                               return cc
-                          # UK -> GB
                           if cc == "UK":
                               return "GB"
                   return None
-
               def country_to_random_tz(cc):
-                  """Pick an IANA timezone for the country. Multi-tz countries get a random zone."""
                   _tz_pools = {
                       "US": ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix"],
                       "CA": ["America/Toronto", "America/Vancouver", "America/Edmonton"],
@@ -3036,7 +2718,6 @@ jobs:
                   }
                   pool = _tz_pools.get((cc or "US").upper(), ["UTC"])
                   return random.choice(pool)
-
               def _ipc_api(method, path, body=None):
                   import os, json, urllib.request, urllib.error
                   base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
@@ -3056,11 +2737,7 @@ jobs:
                           return e.code, b""
                   except Exception as e:
                       return 0, str(e).encode()
-
-
               def ip_claim(ip):
-                  """Atomically claims an exit IP for THIS workflow run (a git ref can only be created once).
-                  Returns 'claimed' (we own it) | 'taken' (another device already used it) | 'error' (claim API unusable)."""
                   import os, re, time
                   repo = os.environ.get("REPO", "")
                   sha = os.environ.get("GITHUB_SHA", "")
@@ -3082,7 +2759,6 @@ jobs:
                           return "taken"
                   return "error"
               UNIQUE_IP = os.environ.get("UNIQUE_IP_INPUT", "false").lower() == "true"
-
               def build_success_dict(pinfo, proto, cc, cname, ip, city, region, tz):
                   _scheme = proto if proto in ("http", "socks5") else "http"
                   _h = pinfo.get("host", "")
@@ -3104,10 +2780,7 @@ jobs:
                       'windows_locale': country_code_to_locale(cc),
                       'windows_keyboard': country_code_to_keyboard(cc)
                   }
-
               def validate_proxy(pinfo):
-                  # Manual no verify: skip all network/IP/country checks, accept parsed proxy as-is.
-                  # Country for masking is derived from proxy string (primary) or geotarget input (fallback).
                   if (os.environ.get("PROXY_TYPE", "") or "").strip().lower() == "manual no verify":
                       _h = pinfo.get("host", "")
                       _p = int(pinfo.get("port") or 8080)
@@ -3144,8 +2817,6 @@ jobs:
                           "windows_keyboard": country_code_to_keyboard(_cc),
                           "no_verify": True,
                       }
-                  # IPv6 residential proxies (e.g. SerpProxies) use HTTP CONNECT, not SOCKS5.
-                  # Detect an IPv6 host and always try http first for them.
                   _host_str = str(pinfo.get("host", ""))
                   _is_ipv6 = _host_str.startswith("[") or (
                       ":" in _host_str and not _host_str.startswith("["))
@@ -3156,13 +2827,11 @@ jobs:
                       ("http://ipwho.is/", "ipwho.is"),
                       ("https://api.myip.com", "myip.com")
                   ]
-
                   for proto in protocols_to_test:
                       auth_str = f"{pinfo['username']}:{pinfo['password']}@" if pinfo.get('username') else ""
                       test_url = f"{proto}://{auth_str}{pinfo['host']}:{pinfo['port']}"
                       proxies_cfg = {"http": test_url, "https": test_url}
                       print(f"      -> Ping testing via {proto.upper()}: {pinfo['host']}:{pinfo['port']}")
-
                       for url, name in endpoints:
                           try:
                               resp = requests.get(url, proxies=proxies_cfg, timeout=15, verify=False)
@@ -3170,7 +2839,6 @@ jobs:
                                   data = resp.json()
                                   cc = tz = city = region = ""
                                   ip = "unknown"
-
                                   if name == "ip-api.com" and data.get('status') == 'success':
                                       cc = data.get('countryCode')
                                       tz = data.get('timezone')
@@ -3192,7 +2860,6 @@ jobs:
                                   elif name == "myip.com" and "ip" in data:
                                       cc = data.get('cc')
                                       ip = data.get('ip')
-
                                   if ip and ip != "unknown":
                                       if UNIQUE_IP:
                                           claim = ip_claim(ip)
@@ -3205,9 +2872,7 @@ jobs:
                                       return build_success_dict(pinfo, proto, cc or 'US', cc or 'US', ip, city or '', region or '', tz or 'UTC')
                           except Exception as e:
                               print(f"         - {name} failed: {type(e).__name__}")
-
                   return {'working': False, **pinfo}
-
               def _normalise_ipv6_host(h):
                   h = h.strip()
                   if h.startswith("[") and h.endswith("]"):
@@ -3215,7 +2880,6 @@ jobs:
                   if ":" in h and not h.startswith("["):
                       return f"[{h}]"
                   return h
-
               def parse_generic_proxy(proxy_str):
                   original = proxy_str.strip()
                   if not original: return None
@@ -3225,10 +2889,7 @@ jobs:
                       protocol, rest = rest.split('://', 1)
                       if protocol.lower() == 'geolocation':
                           protocol = 'http'
-
                   rest = re.sub(r':(\d+):[A-Za-z].*$', r':\1', rest)
-
-                  # --- IPv6 bracket patterns (must precede IPv4/hostname patterns) ---
                   m = re.search(r'([^:@\s]+):([^:@\s]+)@(\[[^\]]+\]):(\d+)', rest)
                   if m:
                       user, pwd, host, port = m.groups()
@@ -3250,7 +2911,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{host}:{port}"}
-                  # Bare IPv6 with auth: user:pass@2001:db8::1:port
                   m = re.search(r'([^:@\s]+):([^:@\s]+)@((?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}):(\d+)$', rest)
                   if m:
                       user, pwd, host, port = m.groups()
@@ -3259,7 +2919,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}:{pwd}@{host}:{port}"}
-                  # Bare IPv6 no-auth: 2001:db8::1:port
                   m = re.match(r'^((?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}):(\d+)$', rest)
                   if m:
                       host, port = m.groups()
@@ -3268,9 +2927,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{host}:{port}"}
-
-                  # --- IPv4 / hostname patterns ---
-                  # user:pass@host:port
                   match_up_hp = re.search(r'([^:@\s]+):([^:@\s]+)@([^:@\s]+):(\d+)', rest)
                   if match_up_hp:
                       user, pwd, host, port = match_up_hp.groups()
@@ -3278,8 +2934,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}:{pwd}@{host}:{port}"}
-
-                  # host:port:user:pass
                   match_hp_up = re.search(r'^([^:@\s]+):(\d+):([^:@\s]+):([^:@\s]+)', rest)
                   if match_hp_up:
                       host, port, user, pwd = match_hp_up.groups()
@@ -3287,8 +2941,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}:{pwd}@{host}:{port}"}
-
-                  # user:pass:host:port
                   match_up_hp2 = re.search(r'^([^:@\s]+):([^:@\s]+):([^:@\s]+):(\d+)', rest)
                   if match_up_hp2:
                       user, pwd, host, port = match_up_hp2.groups()
@@ -3296,8 +2948,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}:{pwd}@{host}:{port}"}
-
-                  # host:port@user:pass  (from image)
                   match_hp_at_up = re.search(r'^([^:@\s]+):(\d+)@([^:@\s]+):([^:@\s]+)', rest)
                   if match_hp_at_up:
                       host, port, user, pwd = match_hp_at_up.groups()
@@ -3305,8 +2955,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}:{pwd}@{host}:{port}"}
-
-                  # user@host:port (empty password)
                   match_u_at_hp = re.search(r'^([^:@\s]+)@([^:@\s]+):(\d+)$', rest)
                   if match_u_at_hp:
                       user, host, port = match_u_at_hp.groups()
@@ -3314,8 +2962,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}@{host}:{port}"}
-
-                  # host:port:user (empty password)
                   match_hp_u = re.search(r'^([^:@\s]+):(\d+):([^:@\s]+)$', rest)
                   if match_hp_u:
                       host, port, user = match_hp_u.groups()
@@ -3323,8 +2969,6 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{user}@{host}:{port}"}
-
-                  # host:port
                   match_hp = re.search(r'^([^:@\s]+):(\d+)$', rest)
                   if match_hp:
                       host, port = match_hp.groups()
@@ -3332,27 +2976,22 @@ jobs:
                               'host': host, 'port': int(port), 'server': f"{host}:{port}",
                               'country_name': None, 'country_code': None,
                               'url': f"{protocol}://{host}:{port}"}
-
                   return None
-
               bytesflow_proxies = []
               manual_proxies = []
               scrapeops_keys = []
               floppy_keys = []
               redscrape_keys = []
               gologin_keys = []
-
               if proxy_input and not without_proxy:
                   SCRAPEOPS_KEY_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
                   FLOPPY_KEY_RE = re.compile(r'^[A-Za-z0-9_]{30,80}$')
                   REDSCRAPE_KEY_RE = re.compile(r'^[0-9a-f]{32}$', re.IGNORECASE)
                   GOLOGIN_KEY_RE = re.compile(r'^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$')
-
                   raw_items = proxy_input.split()
                   for item in raw_items:
                       item = item.strip()
                       if not item: continue
-
                       if GOLOGIN_KEY_RE.match(item):
                           gologin_keys.append(item)
                       elif "bytesflows.com" in item.lower():
@@ -3366,22 +3005,18 @@ jobs:
                       elif ':' in item or '@' in item or '://' in item or '.' in item:
                           if len(item) > 5:
                               manual_proxies.append(item)
-
               active_proxy = None
               use_proxy = False
               if geo_manual:
                   manual_proxies = manual_proxies + bytesflow_proxies
                   bytesflow_proxies, scrapeops_keys, floppy_keys, redscrape_keys, gologin_keys = [], [], [], [], []
               MAX_ATTEMPTS = 20
-
               if not without_proxy:
                   print("========== FALLBACK: NO PROXY FROM POOL -> GENERATING WITH API KEY ON DEVICE ==========")
               print(f"========== DEVICE PROXY INITIALIZATION ==========")
               print(f"Task Global Index: {task_index} / {tasks_total}")
-
               if without_proxy:
                   print("Proxy disabled manually.")
-
               elif gologin_keys:
                   GOLOGIN_API_BASE = "https://api.gologin.com"
                   for attempt in range(MAX_ATTEMPTS):
@@ -3391,11 +3026,9 @@ jobs:
                           if current_expected_cc != fallback_cc:
                               current_expected_cc = fallback_cc
                               print(f"      -> Fallback: Switching to selected fallback country {current_expected_cc}...")
-
                       key_idx = (absolute_idx // 15 + attempt) % len(gologin_keys)
                       current_key = gologin_keys[key_idx]
                       print(f"[GoLogin] Generating Residential Proxy using API Key ending in ...{current_key[-8:]} (Attempt {attempt+1}/{MAX_ATTEMPTS})")
-
                       headers = {
                           "Authorization": f"Bearer {current_key}",
                           "Content-Type": "application/json"
@@ -3406,7 +3039,6 @@ jobs:
                           "isDC": is_dc,
                           "customName": f"{task_index}-{current_expected_cc}-{''.join(random.choices('abcdefghijklmnopqrstuvwxyz', k=6))}"
                       }
-
                       try:
                           resp = requests.post(f"{GOLOGIN_API_BASE}/users-proxies/mobile-proxy",
                                                headers=headers, json=payload, timeout=15, verify=False)
@@ -3416,13 +3048,11 @@ jobs:
                               port = data.get("port") or data.get("httpPort") or 8080
                               username = data.get("username") or data.get("user") or data.get("login") or ""
                               password = data.get("password") or data.get("pass") or ""
-
                               pinfo = {
                                   'username': username, 'password': password,
                                   'host': host, 'port': int(port), 'server': f"{host}:{port}",
                                   'url': f"http://{username}:{password}@{host}:{port}" if username else f"http://{host}:{port}"
                               }
-
                               res = validate_proxy(pinfo)
                               if res['working']:
                                   actual_cc = (res.get('country_code') or '').upper()
@@ -3451,40 +3081,32 @@ jobs:
                           else:
                               print("FATAL: Failed to connect to GoLogin API after attempts. Aborting script.")
                               sys.exit(1)
-
               elif bytesflow_proxies:
                   print(f"[BytesFlow] Parsing provided proxy and dynamically assigning parameters...")
                   for attempt in range(MAX_ATTEMPTS):
                       print(f"Testing BytesFlow Proxy Rotation (Attempt {attempt+1}/{MAX_ATTEMPTS})...")
-
                       raw_p = bytesflow_proxies[attempt % len(bytesflow_proxies)]
                       pinfo_temp = parse_generic_proxy(raw_p)
-
                       if pinfo_temp and pinfo_temp['username']:
                           usr = pinfo_temp['username']
                           pwd = pinfo_temp['password']
                           hst = pinfo_temp['host']
                           prt = pinfo_temp['port']
-
                           bmatch = re.search(r"^(?:u-)?([A-Za-z0-9]+)", usr)
                           base_user = bmatch.group(1) if bmatch else usr.split("-")[0]
-
                           current_expected_cc = cc_input.upper()
                           if attempt >= 7 and fallback_country_input != "No Fallback":
                               fallback_cc = country_map.get(fallback_country_input, "us").upper()
                               if current_expected_cc != fallback_cc:
                                   current_expected_cc = fallback_cc
                                   print(f"      -> Fallback: Using selected alternative country {current_expected_cc}...")
-
                           params = [f"u-{base_user}", f"loc-{current_expected_cc}", "t-10",
                                     f"s-{str(uuid.uuid4().hex)[:8]}"]
                           new_user = "-".join(params)
-
                           pinfo = {
                               'username': new_user, 'password': pwd, 'host': hst, 'port': int(prt),
                               'server': f"{hst}:{prt}", 'url': f"http://{new_user}:{pwd}@{hst}:{prt}"
                           }
-
                           res = validate_proxy(pinfo)
                           if res['working']:
                               actual_cc = (res.get('country_code') or '').upper()
@@ -3511,26 +3133,20 @@ jobs:
                       else:
                           print("FATAL: Could not cleanly parse the BytesFlow provided format. Aborting script.")
                           sys.exit(1)
-
               elif redscrape_keys:
                   REDSCRAPE_API_BASE = "https://api.redscrape.com"
                   REDSCRAPE_FALLBACK_BASE = "https://redscrape.com/api"
-
                   key_idx = (absolute_idx // 15) % len(redscrape_keys)
                   current_key = redscrape_keys[key_idx]
-
                   print(f"[Redscrape] Using API Key: ...{current_key[-8:]}")
-
                   proxy_password = None
                   proxy_host = "dc0f.redscrape.com"
                   proxy_port = 7777
-
                   headers = {
                       "Authorization": f"Bearer {current_key}",
                       "X-API-Key": current_key,
                       "Content-Type": "application/json"
                   }
-
                   creds_endpoints = [
                       f"{REDSCRAPE_API_BASE}/v1/credentials",
                       f"{REDSCRAPE_API_BASE}/v1/account",
@@ -3539,7 +3155,6 @@ jobs:
                       f"{REDSCRAPE_FALLBACK_BASE}/v1/credentials",
                       f"{REDSCRAPE_FALLBACK_BASE}/credentials",
                   ]
-
                   print(f"[Redscrape] Attempting to retrieve credentials from API...")
                   for endpoint in creds_endpoints:
                       if proxy_password:
@@ -3550,7 +3165,6 @@ jobs:
                                   resp = requests.get(endpoint, headers=headers, timeout=12, verify=False)
                               else:
                                   resp = requests.get(endpoint, params={"api_key": current_key}, timeout=12, verify=False)
-
                               if resp.status_code == 200:
                                   data = resp.json()
                                   proxy_password = (data.get("password") or data.get("proxy_password") or
@@ -3563,7 +3177,6 @@ jobs:
                                       break
                           except Exception:
                               continue
-
                   if not proxy_password:
                       print(f"[Redscrape] Credentials API unavailable. Trying proxy generation endpoints...")
                       gen_endpoints = [
@@ -3578,7 +3191,6 @@ jobs:
                           (f"https://redscrape.com/api/v1/proxies/generate", "GET"),
                           (f"https://redscrape.com/api/proxies", "GET"),
                       ]
-
                       for endpoint, method in gen_endpoints:
                           if proxy_password:
                               break
@@ -3594,7 +3206,6 @@ jobs:
                                       params["session_duration"] = "300"
                                   if mobile:
                                       params["mobile"] = "true"
-
                                   if auth_method == "header":
                                       if method == "POST":
                                           resp = requests.post(endpoint, headers=headers, json=params, timeout=12, verify=False)
@@ -3606,7 +3217,6 @@ jobs:
                                           resp = requests.post(endpoint, params=params, timeout=12, verify=False)
                                       else:
                                           resp = requests.get(endpoint, params=params, timeout=12, verify=False)
-
                                   if resp.status_code == 200:
                                       data = resp.json()
                                       proxies = (data.get("proxies") or data.get("data") or
@@ -3630,7 +3240,6 @@ jobs:
                                           break
                               except Exception:
                                   continue
-
                   if not proxy_password:
                       print(f"[Redscrape] API unavailable. Checking for existing redscrape proxy strings in input...")
                       for mp in manual_proxies:
@@ -3642,13 +3251,10 @@ jobs:
                                   proxy_port = mp_info.get('port', proxy_port)
                                   print(f"      -> Extracted credentials from existing proxy string.")
                                   break
-
                   if not proxy_password:
                       print(f"[Redscrape] WARNING: Could not retrieve credentials. Using API key as last resort...")
                       proxy_password = current_key
-
                   print(f"[Redscrape] Credentials resolved. Host={proxy_host}, Port={proxy_port}")
-
                   for attempt in range(MAX_ATTEMPTS):
                       current_expected_cc = cc_input.upper()
                       if attempt >= 7 and fallback_country_input != "No Fallback":
@@ -3656,29 +3262,22 @@ jobs:
                           if current_expected_cc != fallback_cc:
                               current_expected_cc = fallback_cc
                               print(f"      -> Fallback: Switching to selected fallback country {current_expected_cc}...")
-
                       print(f"[Redscrape] Generating proxy (Attempt {attempt+1}/{MAX_ATTEMPTS})...")
-
                       session_id = random.randint(10000000, 99999999)
                       session_duration = 300
-
                       if sticky:
                           username = f"session-{session_duration}-id-{session_id}-{current_expected_cc}"
                       else:
                           username = f"session-{session_duration}-{current_expected_cc}"
-
                       if mobile:
                           username += "-mobile"
-
                       pinfo = {
                           'username': username, 'password': proxy_password,
                           'host': proxy_host, 'port': int(proxy_port),
                           'server': f"{proxy_host}:{proxy_port}",
                           'url': f"http://{username}:{proxy_password}@{proxy_host}:{proxy_port}"
                       }
-
                       print(f"      -> Constructed proxy: {username}:***@{proxy_host}:{proxy_port}")
-
                       res = validate_proxy(pinfo)
                       if res['working']:
                           actual_cc = (res.get('country_code') or '').upper()
@@ -3698,19 +3297,11 @@ jobs:
                           else:
                               print("FATAL: All Redscrape attempts failed to ping. Aborting script.")
                               sys.exit(1)
-
               elif manual_proxies:
                   print(f"[Manual Proxy] Assigning Proxies via stride distribution (Total: {len(manual_proxies)}, Tasks: {tasks_total})...")
                   _pt_lower = (os.environ.get("PROXY_TYPE", "") or "").strip().lower()
                   _no_verify = (_pt_lower == "manual no verify")
-
                   if _no_verify:
-                      # Manual no verify: ZERO network validation / IP probe / live country checks.
-                      # Each device gets its own proxy by stride on absolute_idx.
-                      # Proxies are injected into Edge as-is (auth handled later by the UI engine).
-                      # Country for fingerprint masking (when apply_masking is ON) is derived by:
-                      #   1) PRIMARY  - country code embedded in the proxy string/username
-                      #   2) FALLBACK - Country Geotargeting input (proxy_country)
                       idx = (absolute_idx - 1) % len(manual_proxies)
                       raw_p = manual_proxies[idx]
                       print(f"[Manual no verify] Device task #{absolute_idx} -> proxy slot {idx+1}/{len(manual_proxies)} (no validation)")
@@ -3725,30 +3316,23 @@ jobs:
                       _scheme = (pinfo.get("protocol") or pinfo.get("scheme") or "http").lower()
                       if _scheme not in ("http", "socks5", "https"):
                           _scheme = "http"
-
-                      # --- Country resolution for masking (no network probe) ---
-                      # Search the full original string AND the username part.
                       _cc_from_proxy = extract_country_from_proxy_str(raw_p)
                       if not _cc_from_proxy:
                           _cc_from_proxy = extract_country_from_proxy_str(_u)
                       _cc_from_input = (cc_input or "us").upper()
                       if _cc_from_input == "UK":
                           _cc_from_input = "GB"
-
                       if _cc_from_proxy:
                           _mask_cc = _cc_from_proxy
                           _cc_source = "proxy-string"
                       else:
                           _mask_cc = _cc_from_input
                           _cc_source = "geotarget-input"
-
                       _mask_tz = country_to_random_tz(_mask_cc)
                       _mask_locale = country_code_to_locale(_mask_cc)
                       _mask_kb = country_code_to_keyboard(_mask_cc)
                       _mask_tz_win = tz_to_windows_tz(_mask_tz)
-
                       print(f"[Manual no verify] Masking country={_mask_cc} (source={_cc_source}) tz={_mask_tz} locale={_mask_locale}")
-
                       active_proxy = {
                           **pinfo,
                           "working": True,
@@ -3776,25 +3360,20 @@ jobs:
                       use_proxy = True
                       print(f"SUCCESS: Manual no-verify proxy assigned (no probe) [{_scheme.upper()}] -> {_h}:{_p} user={_u or '(none)'} | mask-CC={_mask_cc}")
                   else:
-                      # Normal Manual path: probe proxies until one works (or country matches)
                       for attempt in range(MAX_ATTEMPTS):
                           current_expected_cc = cc_input.upper()
                           if attempt >= 7 and fallback_country_input != "No Fallback":
                               current_expected_cc = country_map.get(fallback_country_input, "US").upper()
-
                           print(f"Testing Manual Proxy (Attempt {attempt+1}/{MAX_ATTEMPTS})...")
                           idx = (absolute_idx + attempt * tasks_total) % len(manual_proxies)
                           raw_p = manual_proxies[idx]
                           pinfo = parse_generic_proxy(raw_p)
-
                           if not pinfo:
                               print(f"      -> Failed to parse proxy string: {raw_p}")
                               continue
-
                           res = validate_proxy(pinfo)
                           if res and res.get('working'):
                               actual_cc = (res.get('country_code') or '').upper()
-                              # Manual primary country OR No Fallback -> accept any exit country
                               skip_cc = geo_manual or fallback_country_input == "No Fallback"
                               if skip_cc or actual_cc == current_expected_cc:
                                   active_proxy = res
@@ -3811,11 +3390,9 @@ jobs:
                               else:
                                   print("FATAL: Failed to find working Manual proxy after attempts. Aborting script.")
                                   sys.exit(1)
-
               elif floppy_keys:
                   FLOPPY_BASE = "https://api.floppydata.net"
                   proxy_type = "mobile" if mobile else "residential"
-
                   for attempt in range(MAX_ATTEMPTS):
                       current_expected_cc = cc_input.upper()
                       if attempt >= 7 and fallback_country_input != "No Fallback":
@@ -3823,35 +3400,28 @@ jobs:
                           if current_expected_cc != fallback_cc:
                               current_expected_cc = fallback_cc
                               print(f"      -> Fallback: Switching to selected fallback country {current_expected_cc}...")
-
                       key_idx = (absolute_idx // 15 + attempt) % len(floppy_keys)
                       current_key = floppy_keys[key_idx]
                       print(f"[FloppyData] Testing API Key ending in ...{current_key[-4:]} (Attempt {attempt+1}/{MAX_ATTEMPTS})")
-
                       try:
                           creds_resp = requests.get(f"{FLOPPY_BASE}/v1/rotating/smartParamsCredentials",
                                                     headers={"X-Api-Key": current_key}, timeout=12)
                           if creds_resp.status_code != 200: continue
                           creds_data = creds_resp.json()
-
                           params = {"type": proxy_type, "country": current_expected_cc,
                                     "protocol": "http", "rotation": "0" if sticky else "-1"}
                           if sticky: params["session"] = f"t{task_index}p_{str(uuid.uuid4())[:4]}_{attempt}"
-
                           builder_resp = requests.get(f"{FLOPPY_BASE}/v1/rotating/smartParamsBuilder",
                                                       headers={"X-Api-Key": current_key}, params=params, timeout=12)
                           b_data = builder_resp.json()
-
                           user = b_data.get("username", creds_data.get("username", ""))
                           pwd  = b_data.get("password", creds_data.get("password", ""))
                           host = b_data.get("host", "geo.g-w.info")
                           port = b_data.get("port", 10080)
-
                           pinfo = {
                               'username': user, 'password': pwd, 'host': host, 'port': int(port),
                               'server': f"{host}:{port}", 'url': f"http://{user}:{pwd}@{host}:{port}"
                           }
-
                           res = validate_proxy(pinfo)
                           if res['working']:
                               actual_cc = (res.get('country_code') or '').upper()
@@ -3874,37 +3444,30 @@ jobs:
                           if attempt == MAX_ATTEMPTS - 1:
                               print("FATAL: Failed to connect to FloppyData API after attempts. Aborting script.")
                               sys.exit(1)
-
               elif scrapeops_keys:
                   for attempt in range(MAX_ATTEMPTS):
                       current_expected_cc = cc_input.upper()
                       api_cc_param = cc_input.lower()
-
                       if attempt >= 7 and fallback_country_input != "No Fallback":
                           fallback_cc = country_map.get(fallback_country_input, "us").upper()
                           if current_expected_cc != fallback_cc:
                               current_expected_cc = fallback_cc
                               api_cc_param = fallback_cc.lower()
                               print(f"      -> Fallback: Switching to selected fallback country {current_expected_cc}...")
-
                       key_idx = (absolute_idx // 15 + attempt) % len(scrapeops_keys)
                       current_key = scrapeops_keys[key_idx]
                       print(f"[ScrapeOps] Testing API Key ending in ...{current_key[-4:]} (Attempt {attempt+1}/{MAX_ATTEMPTS})")
-
                       proxy_user = f"scrapeops.country={api_cc_param}"
                       if proxy_type == "Mobile": proxy_user += ".mobile=true"
                       elif proxy_type == "Datacenter": proxy_user += ".datacenter=true"
-
                       sess1 = f"t{task_index}p{str(uuid.uuid4())[:4]}"
                       user1 = proxy_user + (f".sticky_session={sess1}" if sticky else "")
-
                       pinfo = {
                           'username': user1, 'password': current_key,
                           'host': 'residential-proxy.scrapeops.io', 'port': 8181,
                           'server': 'residential-proxy.scrapeops.io:8181',
                           'url': f"http://{user1}:{current_key}@residential-proxy.scrapeops.io:8181"
                       }
-
                       res = validate_proxy(pinfo)
                       if res['working']:
                           actual_cc = (res.get('country_code') or '').upper()
@@ -3923,11 +3486,9 @@ jobs:
                           else:
                               print("FATAL: All ScrapeOps attempts failed to ping. Aborting script.")
                               sys.exit(1)
-
               if proxy_input and not without_proxy and not active_proxy:
                   print("FATAL: Failed to parse or connect to any provided proxies. Aborting script.")
                   sys.exit(1)
-
               if not active_proxy:
                   active_proxy = {
                       'server': '', 'server_with_proto': '', 'username': '', 'password': '',
@@ -3935,14 +3496,11 @@ jobs:
                       'ip': 'direct', 'timezone_windows': 'UTC', 'timezone_iana': 'UTC',
                       'windows_locale': 'en-US', 'windows_keyboard': '0409:00000409'
                   }
-
           cc_final = (active_proxy.get('country_code') or 'US').upper()
           device_name = f"T{os.environ.get('TASK_INDEX','1')}-{os.environ.get('SHORT_OS','OS')}-{os.environ.get('SHORT_SW','SW')}-{os.environ.get('ACTION','task').capitalize()}-{cc_final}" + (f"-{os.environ.get('PROFILE_TAG','')}" if os.environ.get('PROFILE_TAG') else "")
           print(f"Assigned Identity: {device_name}")
-
           env_file = os.environ.get('GITHUB_ENV')
           with open(env_file, 'a', encoding='utf-8') as f:
-              # Edge-safe proxy server string: scheme://host:port — NEVER user:pass@
               _srv = (active_proxy.get("server_with_proto") or active_proxy.get("server") or "").strip()
               _sch = (active_proxy.get("scheme") or "").lower()
               _host = (active_proxy.get("host") or "").strip()
@@ -3982,7 +3540,6 @@ jobs:
               f.write(f"WINDOWS_KEYBOARD={active_proxy.get('windows_keyboard', '0409:00000409')}\n")
               f.write(f"DEVICE_NAME={device_name}-#{os.environ.get('GITHUB_RUN_NUMBER', '')}\n")
               f.write(f"PROFILE_TAG={os.environ.get('PROFILE_TAG', '')}\n")
-
       - name: Disable Windows Defender & Edge SmartScreen
         if: env.LIVE_SKIP != '1'
         shell: pwsh
@@ -3996,7 +3553,6 @@ jobs:
           Set-MpPreference -DisableBlockAtFirstSeen $true -ErrorAction SilentlyContinue
           Write-Host "[Defender] Disabling IOAV Protection..." -ForegroundColor Yellow
           Set-MpPreference -DisableIOAVProtection $true -ErrorAction SilentlyContinue
-
           Write-Host "[Registry] Enforcing Edge SmartScreen bypass policies..." -ForegroundColor Cyan
           $edgePolicy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
           if (-not (Test-Path $edgePolicy)) { New-Item -Path $edgePolicy -Force | Out-Null }
@@ -4004,12 +3560,10 @@ jobs:
           Set-ItemProperty -Path $edgePolicy -Name "SmartScreenPuaEnabled" -Value 0
           Set-ItemProperty -Path $edgePolicy -Name "PreventSmartScreenPromptOverride" -Value 0
           Set-ItemProperty -Path $edgePolicy -Name "PreventSmartScreenPromptOverrideForFiles" -Value 0
-
           $exemptPath = "$edgePolicy\ExemptDomainFileTypePairsFromFileTypeDownloadWarnings"
           if (-not (Test-Path $exemptPath)) { New-Item -Path $exemptPath -Force | Out-Null }
           Set-ItemProperty -Path $exemptPath -Name "1" -Value '{"domains":["*"],"file_extension":"exe"}'
           Write-Host "[Registry] Edge EXEs whitelisted from all warnings." -ForegroundColor Green
-
       - name: Apply Proxy-Matched Locale, Timezone & Language
         if: "env.LIVE_SKIP != '1' && ((env.LIVE_MASK_SET == '1' && env.LIVE_MASK == 'true') || (env.LIVE_MASK_SET != '1' && fromJSON(needs.load_inputs.outputs.cfg).apply_masking))"
         shell: pwsh
@@ -4022,7 +3576,6 @@ jobs:
           $region  = $env:PROXY_REGION
           $realIp  = $env:PROXY_REAL_IP
           $tzIana  = $env:TIMEZONE_IANA
-
           Write-Host "============================================================" -ForegroundColor Cyan
           Write-Host " OS-Level Locale & Fingerprint Alignment Engine Active" -ForegroundColor Cyan
           Write-Host " Real Proxy IP   : $realIp" -ForegroundColor Gray
@@ -4032,7 +3585,6 @@ jobs:
           Write-Host " Windows Locale  : $locale" -ForegroundColor Gray
           Write-Host " Keyboard Layout : $kb" -ForegroundColor Gray
           Write-Host "============================================================" -ForegroundColor Cyan
-
           if ($tz -and $tz -ne "UTC") {
               try {
                   Set-TimeZone -Id $tz -ErrorAction Stop
@@ -4049,21 +3601,18 @@ jobs:
           } else {
               Write-Host "[Locale] Timezone is UTC or unset — skipping." -ForegroundColor DarkGray
           }
-
           try {
               Set-WinSystemLocale -SystemLocale $locale -ErrorAction Stop
               Write-Host "[Locale] System locale set to: $locale" -ForegroundColor Green
           } catch {
               Write-Host "[Locale] WARNING: Set-WinSystemLocale failed for '$locale': $_" -ForegroundColor Yellow
           }
-
           try {
               Set-WinUILanguageOverride -Language $locale -ErrorAction Stop
               Write-Host "[Locale] UI language override set to: $locale" -ForegroundColor Green
           } catch {
               Write-Host "[Locale] WARNING: Set-WinUILanguageOverride failed for '$locale': $_" -ForegroundColor Yellow
           }
-
           $geoMap = @{
               "US"="244"; "GB"="242"; "CA"="39"; "AU"="12"; "DE"="94";
               "FR"="84"; "BR"="32"; "MX"="166"; "ES"="217"; "VN"="251";
@@ -4087,7 +3636,6 @@ jobs:
           } else {
               Write-Host "[Locale] No GeoID mapping found for '$country' — skipping home location." -ForegroundColor DarkGray
           }
-
           try {
               $langList = New-WinUserLanguageList $locale -ErrorAction Stop
               if ($kb -and $kb -ne "") {
@@ -4099,16 +3647,13 @@ jobs:
           } catch {
               Write-Host "[Locale] WARNING: Set-WinUserLanguageList failed: $_" -ForegroundColor Yellow
           }
-
           try {
               w32tm /resync /force 2>&1 | Out-Null
               Write-Host "[Locale] System clock synced via w32tm." -ForegroundColor Green
           } catch {
               Write-Host "[Locale] w32tm sync failed (non-critical)." -ForegroundColor DarkGray
           }
-
           Write-Host "[Locale] All locale adjustments applied for OS." -ForegroundColor Green
-
       - name: Install and Start Getscreen.me (Windows)
         if: env.LIVE_SKIP != '1'
         shell: pwsh
@@ -4134,15 +3679,12 @@ jobs:
               }
           }
           if (-not $Success) { Write-Host "[Getscreen] Failed to download agent. Exiting."; exit 1 }
-
            $GetscreenEmail = "${{ env.LIVE_EMAIL || matrix.email }}"
           if ($GetscreenEmail -eq "__SL_EMPTY__") { $GetscreenEmail = "" }
           Write-Host "[Getscreen] Executing silent install for account: $GetscreenEmail"
           $InstallArgs = "/i getscreen.msi /qn REGISTER=`"$GetscreenEmail`" CONFIG=`"name='$env:DEVICE_NAME' autostart=true nonadmin=true control=true disable_confirmation=true`""
           Start-Process msiexec.exe -Wait -ArgumentList $InstallArgs
           Write-Host "[Getscreen] Agent configured and running in background." -ForegroundColor Green
-
-
       - name: "Dismiss Privacy Settings OOBE"
         id: dismiss_privacy
         if: ${{ env.LIVE_SKIP != '1' && matrix.os == 'windows-11-arm' }}
@@ -4168,10 +3710,8 @@ jobs:
             $body = @{ run_id = $env:GITHUB_RUN_ID; repo = $env:GITHUB_REPOSITORY; job = $env:JOB_NUM; line = $m } | ConvertTo-Json -Compress
             try { Invoke-RestMethod -Uri $u -Method Post -Headers $h -Body $body -TimeoutSec 5 | Out-Null } catch {}
           }
-
           Write-Host "========== PRIVACY OOBE DISMISSAL (windows-11-arm) ==========" -ForegroundColor Cyan
           LL "[Privacy] Primary=Tab+detect+Enter; backup=mouse; tertiary=UIA/kill"
-
           Write-Host "[Privacy] Installing pyautogui / pywinauto..." -ForegroundColor DarkGray
           python -m pip install --upgrade pip --quiet 2>$null
           python -m pip install pyautogui pywinauto pygetwindow pillow --quiet
@@ -4180,7 +3720,6 @@ jobs:
           } else {
             Write-Host "[Privacy] GUI packages ready" -ForegroundColor Green
           }
-
           $b64 = ''
           $b64 += 'aW1wb3J0IG9zLHN5cyx0aW1lLHJlLHN1YnByb2Nlc3MscmFuZG9tLGN0eXBlcwpkZWYgTChtKTogcHJpbnQobSwgZmx1c2g9VHJ1ZSkKdHJ5OgogaW1wb3J0IHB5YXV0b2d1aTsgcHlhdXRvZ3VpLkZBSUxTQUZFPUZhbHNlOyBweWF1dG9ndWkuUEFVU0U9MC4wNQpl'
           $b64 += 'eGNlcHQgRXhjZXB0aW9uOgogcHlhdXRvZ3VpPU5vbmUKdHJ5OgogZnJvbSBweXdpbmF1dG8gaW1wb3J0IERlc2t0b3AKIGZyb20gcHl3aW5hdXRvLmtleWJvYXJkIGltcG9ydCBzZW5kX2tleXMKZXhjZXB0IEV4Y2VwdGlvbjoKIERlc2t0b3A9Tm9uZTsgc2VuZF9r'
@@ -4238,7 +3777,6 @@ jobs:
           Write-Host "[Privacy] Tab-select Next then Accept..." -ForegroundColor Cyan
           python -u $pyPath
           Start-Sleep -Seconds 2
-
       - name: "Gate - privacy dialog clear"
         if: ${{ env.LIVE_SKIP != '1' && matrix.os == 'windows-11-arm' }}
         shell: pwsh
@@ -4249,7 +3787,6 @@ jobs:
             Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
           Write-Host "Gate passed - continuing" -ForegroundColor Green
-
       - name: "Close Interfering Windows Before Edge Launch"
         if: env.LIVE_SKIP != '1'
         shell: pwsh
@@ -4321,8 +3858,6 @@ jobs:
           } else {
               Set-ItemProperty -Path $edgePolicy -Name "DownloadRestrictions" -Value 0
           }
-
-          # dashboard links get the real run number and this job's number, so every visit is tagged exactly
           if ($env:TARGET_URL -match '[?&]rid=' -or $env:TARGET_URL -match '^https?://[^/?#]+\.(pages\.dev|vercel\.app|workers\.dev)(?=[/?#]|$)') {
               $parts = $env:TARGET_URL -split '#', 2
               $pieces = $parts[0] -split '\?', 2
@@ -4333,13 +3868,11 @@ jobs:
               $env:TARGET_URL = $pieces[0] + "?" + ($query -join "&")
               if ($parts.Count -gt 1) { $env:TARGET_URL += "#" + $parts[1] }
           }
-
           $useProxy    = $env:USE_PROXY -eq "true"
           $proxyType   = $env:PROXY_TYPE
           $proxyUser   = $env:PROXY_USER
           $proxyPass   = $env:PROXY_PASS
           $proxyServer = $env:PROXY_SERVER
-
           Write-Host "============================================================" -ForegroundColor Cyan
           Write-Host " Autonomous Web Operations Agent Active" -ForegroundColor Cyan
           Write-Host " Target URL: $env:TARGET_URL" -ForegroundColor Gray
@@ -4349,7 +3882,6 @@ jobs:
               Write-Host " Profile   : $($env:PROFILE_TAG.ToUpper()) VISITOR SIMULATION" -ForegroundColor Yellow
           }
           Write-Host " Masking   : $($env:APPLY_MASKING) | Locale: $env:WINDOWS_LOCALE | Country: $env:PROXY_COUNTRY_CODE" -ForegroundColor DarkCyan
-
           if ($useProxy) {
               Write-Host " Mode      : Proxy ($proxyType -> $proxyServer)" -ForegroundColor Cyan
               if ($proxyUser) {
@@ -4361,21 +3893,17 @@ jobs:
               Write-Host " Mode      : Direct (Proxy Completely Bypassed)" -ForegroundColor Yellow
           }
           Write-Host "============================================================" -ForegroundColor Cyan
-
           $edgeExe = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
           if (-Not (Test-Path $edgeExe)) {
               $edgeExe = "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
           }
-
           $localeTag = $env:WINDOWS_LOCALE
           if (-not $localeTag) { $localeTag = "en-US" }
           $langCode = $localeTag.ToLower()
           $langPrimary = $langCode.Split("-")[0]
           $acceptLang = "$langCode,$langPrimary;q=0.9,en;q=0.8"
-
           Write-Host "[Dependencies] Installing python UIA modules (pywinauto, pyautogui, etc)..." -ForegroundColor DarkGray
           python -m pip install pywinauto pyautogui pygetwindow keyboard --quiet
-
           $credFile = "$env:TEMP\proxy_creds.json"
           $credObj  = @{
               proxy_user    = $proxyUser
@@ -4398,8 +3926,6 @@ jobs:
           $credJson = $credObj | ConvertTo-Json -Depth 2
           [System.IO.File]::WriteAllText($credFile, $credJson, [System.Text.UTF8Encoding]::new($false))
           Write-Host "[Proxy] Settings written to secure temp file: $credFile" -ForegroundColor DarkGray
-
-          # ---- Landing check: copies the runner's landing reports into this job's log (the dashboard reads them from there) ----
           $landingFile = "$env:TEMP\landing.log"
           Remove-Item -Path $landingFile -Force -ErrorAction SilentlyContinue
           $script:landingShown = 0
@@ -4418,7 +3944,6 @@ jobs:
                   }
               } catch {}
           }
-
           $handlerPy = @'
           import time, sys, subprocess, random, os, tempfile, ctypes, json, math, re, unicodedata
           from pywinauto import Desktop
@@ -4884,13 +4409,6 @@ jobs:
                   except Exception: pass
               return clicked
           def dismiss_cookie_popups_before_download(edge_window, software_type):
-              """
-              Dedicated pre-download cookie dismissal.
-              Runs up to 3 passes with gaps to clear any cookie consent overlay
-              before the download button scan. Uses accent-folded matching so
-              French/German/etc cookie buttons ("Accepter tout", "Akzeptieren") match.
-              Returns True if at least one cookie button was clicked.
-              """
               clicked_any = False
               for _attempt in range(3):
                   found_this_pass = False
@@ -4922,17 +4440,6 @@ jobs:
                   time.sleep(2)
               return clicked_any
           def click_smart_link_interstitial(edge_window):
-              """
-              Classic xsmrt interstitial (OfferGate / singingfiles / short-link gate).
-              These pages often expose ONE large clickable card/image with little or
-              no accessible 'Download' text. Multi-TAB is dangerous here because focus
-              escapes into Edge chrome (+ new tab) and breaks the session.
-              Strategy order:
-                1) Largest in-content Hyperlink / Button / Image / Custom
-                2) Center-of-page mouse click (content area, not browser chrome)
-                3) Exactly ONE Tab + Enter (legacy behaviour that worked before)
-              Never more than 1 Tab on this interstitial.
-              """
               sw, sh = pyautogui.size()
               try:
                   edge_window.set_focus()
@@ -5040,11 +4547,6 @@ jobs:
                   log_msg("SmartLink", f"Single TAB+ENTER failed: {e}")
               return False
           def wait_for_page_ready(edge_window, min_wait=8, max_wait=40, stable_needed=3):
-              """
-              Wait until the document looks loaded: address bar URL stabilises and
-              the tree has a reasonable amount of interactive content.
-              Returns True when ready (or after max_wait).
-              """
               t0 = time.time()
               while (time.time() - t0) < min_wait:
                   time.sleep(0.4)
@@ -5083,7 +4585,6 @@ jobs:
               log_msg("PageReady", f"Max wait {max_wait}s reached — proceeding anyway")
               return False
           def _adfx_collect_page_text(edge_window, limit=150):
-              """Best-effort page text sample for countdown / CTA detection."""
               snippets = []
               try:
                   for ctrl_type in ("Text", "Button", "Hyperlink", "Pane", "Custom"):
@@ -5111,7 +4612,6 @@ jobs:
                   pass
               return " ".join(snippets)
           def adfx_has_unlock_countdown(edge_window):
-              """True when AdFoc shows 'your file unlocks in Xs' instead of Continue."""
               try:
                   blob = _adfx_collect_page_text(edge_window)
               except Exception:
@@ -5125,7 +4625,6 @@ jobs:
                   return True
               return False
           def adfx_continue_button_visible(edge_window):
-              """True when a Continue-to-your-file style control is present again."""
               try:
                   for ctrl_type in ("Button", "Hyperlink", "Text", "Pane", "Custom"):
                       for el in edge_window.descendants(control_type=ctrl_type):
@@ -5143,7 +4642,6 @@ jobs:
                   pass
               return False
           def adfx_still_on_gate(edge_window):
-              """True if address bar still points at AdFoc / similar gate."""
               try:
                   url = (get_current_url(edge_window) or "").strip().lower()
               except Exception:
@@ -5160,12 +4658,6 @@ jobs:
                   pass
               return False
           def activate_adfx_continue_with_retries(edge_window, max_attempts=6):
-              """
-              Click 'Continue to your file', then verify we left the gate.
-              If AdFoc shows 'your file unlocks in Xs', wait for the timer and
-              re-click Continue when the button returns.
-              Returns True only after we appear to have left the gate page.
-              """
               for attempt in range(1, max_attempts + 1):
                   try:
                       dismiss_password_save_dialog(edge_window)
@@ -5205,10 +4697,6 @@ jobs:
               log_msg("AdfxContinue", f"Failed to leave gate after {max_attempts} attempts")
               return False
           def click_continue_to_your_file(edge_window):
-              """
-              AdFoc / adfxsmrt interstitial: click 'Continue to your file' (bottom-right).
-              Strategies: keyword UIA click -> size/position heuristic -> Tab x3 + Enter.
-              """
               sw, sh = pyautogui.size()
               try:
                   edge_window.set_focus()
@@ -5273,11 +4761,6 @@ jobs:
                   log_msg("AdfxContinue", f"Tab fallback failed: {e}")
               return False
           def click_adfx_interstitial_download(edge_window):
-              """
-              First-page adfxsmrt interstitial download CTA
-              (e.g. 'Download Opera GX', 'Download Avast Free Antivirus').
-              Prefer one Tab + Enter (user testing), then keyword / GUI click.
-              """
               sw, sh = pyautogui.size()
               try:
                   edge_window.set_focus()
@@ -5310,11 +4793,6 @@ jobs:
                   log_msg("AdfxInterstitial", f"Tab fallback failed: {e}")
               return False
           def try_click_extension_install(edge_window):
-              """
-              Detect and click 'Add to Chrome / browser / extension' style CTAs,
-              then confirm the browser's extension install dialog.
-              Returns True if an extension install CTA was activated.
-              """
               clicked = False
               try:
                   for ctrl_type in ("Button", "Hyperlink", "Text", "Pane"):
@@ -5371,7 +4849,6 @@ jobs:
                   time.sleep(1.2)
               return clicked
           def dismiss_password_save_dialog(edge_window):
-              """Dismiss Edge 'Save your password?' / credential manager overlay that blocks CTAs."""
               try:
                   for ctrl_type in ("Button", "Hyperlink", "Text"):
                       for el in edge_window.descendants(control_type=ctrl_type):
@@ -5405,12 +4882,67 @@ jobs:
               except Exception as e:
                   log_msg("PreDLAuth", f"Password dialog dismiss error: {e}")
               return False
+          KEEP_MORE_KW = ["show more", "keep anyway"]
+          def _dl_button_pool(edge_window):
+              pool = []
+              for ct in ("Button", "MenuItem"):
+                  try: pool += list(_outside_page(edge_window, ct))
+                  except Exception: pass
+              try:
+                  for w in Desktop(backend="uia").windows(visible_only=True):
+                      try: t = (w.window_text() or "").strip().lower()
+                      except Exception: continue
+                      if t.startswith("downloads"):
+                          for ct in ("Button", "MenuItem"):
+                              try: pool += w.descendants(control_type=ct)
+                              except Exception: pass
+              except Exception: pass
+              return pool
+          def _pick_dl_button(pool, names):
+              for b in pool:
+                  try: nm = (b.element_info.name or b.window_text() or "").strip().lower()
+                  except Exception: continue
+                  if nm and len(nm) <= 24 and any(nm == k or nm.startswith(k + " ") for k in names):
+                      return b
+              return None
+          def _dl_toolbar_button(edge_window):
+              try:
+                  top = edge_window.rectangle().top
+                  for b in edge_window.descendants(control_type="Button"):
+                      try:
+                          nm = (b.element_info.name or b.window_text() or "").strip().lower()
+                          if not nm.startswith("download"): continue
+                          r = b.rectangle()
+                          if r.top - top < 140 and r.width() < 90: return b
+                      except Exception: continue
+              except Exception: pass
+              return None
+          def ensure_download_kept(edge_window, label="KeepFlow", tries=2):
+              for _ in range(tries):
+                  try: edge_window.set_focus()
+                  except Exception: pass
+                  btn = _pick_dl_button(_dl_button_pool(edge_window), KEEP_KW)
+                  if btn is None:
+                      ico = _dl_toolbar_button(edge_window)
+                      if ico is not None and click_element_robust(ico, label + "-Icon"):
+                          log_msg(label, "Download popup not visible -> clicked the Downloads icon")
+                      else:
+                          send_keys('^j')
+                          log_msg(label, "Downloads icon not found -> Ctrl+J")
+                      time.sleep(1.5)
+                      btn = _pick_dl_button(_dl_button_pool(edge_window), KEEP_KW)
+                  if btn is not None and click_element_robust(btn, label):
+                      log_msg(label, "Keep clicked")
+                      time.sleep(1.5)
+                      for _m in range(2):
+                          more = _pick_dl_button(_dl_button_pool(edge_window), KEEP_MORE_KW)
+                          if more is None: break
+                          click_element_robust(more, label + "-More")
+                          time.sleep(1.2)
+                      return True
+                  time.sleep(1)
+              return False
           def detect_opera_variant(edge_window, software_type):
-              """
-              For xsmrt / opera_smart_link pages, decide whether the resolved
-              landing is Opera GX or Opera One (classic). Returns
-              'opera_gx' | 'opera_one' | software_type.
-              """
               if software_type not in ("opera_smart_link", "dynamic_opera", "ad_mvn", "opera_one", "opera_gx"):
                   return software_type
               url = ""
@@ -5457,7 +4989,6 @@ jobs:
               u = url.lower().strip()
               return any(frag in u for frag in DOWNLOAD_CONFIRM_URL_FRAGMENTS)
           def _scan_and_click_download_controls(edge_window, pass_label, allow_below_fold=True):
-              """Shared keyword / size scan used before and after scrolling."""
               sw, sh = pyautogui.size()
               try:
                   for ctrl_type in ["Button", "Hyperlink", "Text", "Pane", "Custom"]:
@@ -5521,7 +5052,6 @@ jobs:
                   log_msg("DL-Engine", f"{pass_label} size scan failed: {e}")
               return False
           def _scroll_page_for_download(edge_window, steps=6):
-              """Scroll the page body so below-the-fold download CTAs become visible."""
               sw, sh = pyautogui.size()
               try:
                   edge_window.set_focus()
@@ -5544,12 +5074,6 @@ jobs:
                   except Exception as e:
                       log_msg("DL-Engine", f"Scroll step failed: {e}")
           def _tab_navigate_to_download(edge_window, max_tabs=28):
-              """
-              Keyboard fallback: focus page center, Tab through focusable controls.
-              When the address bar / status shows a download-confirm URL
-              (e.g. opera.com/computer/thanks) OR the focused control text matches
-              download keywords, press Enter to activate.
-              """
               sw, sh = pyautogui.size()
               try:
                   edge_window.set_focus()
@@ -5756,12 +5280,6 @@ jobs:
               'ß': 'ss', 'æ': 'ae', 'Æ': 'AE', 'œ': 'oe', 'Œ': 'OE', 'ı': 'i',
           })
           def _fold(text):
-              """Lowercase + strip diacritics (accents, tildes, cedillas, etc.) so
-              keyword matching is language-robust: 'sesion' matches 'sesión',
-              'contrasena' matches 'contraseña', 'hasło' matches 'hasło'/'haslo', and so
-              on, regardless of which accented/unaccented form is hardcoded in a list.
-              A handful of letters (ł, đ, ø, ß...) don't decompose under NFKD, so they
-              are mapped explicitly first."""
               if not text:
                   return ""
               pre = text.translate(_FOLD_SPECIAL_MAP)
@@ -5805,7 +5323,6 @@ jobs:
               log_msg("ProxyAuth", f"Only a genuine proxy prompt that names the proxy host may be answered again: max {LATE_REINJECT_MAX}x within {LATE_PROMPT_WINDOW_SEC}s.")
               log_msg("ProxyAuth", "=" * 60)
           def _page_control_keys(container, control_type):
-              """Runtime-ids of every control of this type that lives inside web content (a Document control)."""
               keys = set()
               try:
                   docs = container.descendants(control_type="Document")
@@ -5822,7 +5339,6 @@ jobs:
                       return keys, False
               return keys, True
           def _outside_page(container, control_type):
-              """Controls of this type that are browser UI / dialogs - NEVER web page content."""
               try:
                   all_c = container.descendants(control_type=control_type)
               except Exception:
@@ -5843,8 +5359,6 @@ jobs:
                   out.append(c)
               return out
           def _edge_has_proxy_prompt(edge_window):
-              """True when BROWSER-UI (not web page) text boxes are showing in the Edge window and they look like the
-              proxy credential prompt: the classic 2-field layout, or the proxy host is named in the dialog text."""
               try:
                   edits = [c for c in _outside_page(edge_window, "Edit") if not _is_address_bar_control(c)]
               except Exception:
@@ -5862,7 +5376,6 @@ jobs:
                   pass
               return False
           def _find_genuine_proxy_prompt(desktop, edge_window):
-              """STRICT (used after 'done'): only a window/dialog that NAMES THE PROXY HOST qualifies."""
               try:
                   for w in desktop.windows(visible_only=True):
                       try:
@@ -5890,7 +5403,6 @@ jobs:
                       pass
               return None
           def _page_loaded_without_prompt(edge_window):
-              """True when a real page is rendered in Edge and no browser-UI credential prompt is showing."""
               try:
                   wt = (edge_window.window_text() or "").strip().lower()
                   base = re.sub(r"\s*[-\u2013\u2014]\s*[^-\u2013\u2014]*microsoft\W*edge\s*$", "", wt).strip()
@@ -5905,9 +5417,6 @@ jobs:
               except Exception:
                   return False
           def _window_looks_like_auth_dialog(window, allow_structural=False):
-              """Classifier for SEPARATE top-level windows (web page content can never be a top-level window).
-              Title keyword (accent-folded) or proxy host named in the window text. The pure 2-field structural
-              rule is OFF by default - for the dialog embedded in Edge use _edge_has_proxy_prompt() instead."""
               try:
                   wt = window.window_text() or ""
               except Exception:
@@ -6013,6 +5522,8 @@ jobs:
           def _is_target_software_window(text, software_type):
               if not text: return False
               tl = text.lower()
+              if software_type == "avast":
+                  return "avast" in tl
               if software_type == "avg":
                   return "avg" in tl
               elif software_type == "opera_gx":
@@ -6284,7 +5795,6 @@ jobs:
               "trang chu", "tab moi", "laman utama", "tab baru",
           ]
           def _opera_window_looks_like_onboarding(wt):
-              """True only while the GX/Opera onboarding wizard is still on screen."""
               if not wt:
                   return False
               tlf = _fold(wt)
@@ -6309,21 +5819,6 @@ jobs:
                   btn_count = -1
               return f"{wt}|{btn_count}"
           def dismiss_opera_onboarding(desktop, software_type, label="OperaOnboard"):
-              """
-              Robustly pushes the newly-installed Opera / Opera GX browser through its
-              first-run onboarding wizard ("Welcome to Opera GX" / theme picker / N-step
-              tour) so a real homepage (Speed Dial / Start Page) is reached.
-              Priority per attempt:
-                1) SKIP button (UIA exact title match, then folded partial match) -> 1 click bypasses the whole wizard
-                2) NEXT / CONTINUE button -> advances one step (loop re-tries, so works for any step count)
-                3) DONE / FINISH / GET STARTED button -> closes the wizard on the final step
-                4) Proportional coordinate click (bottom-left=skip, bottom-right=next) when no
-                   accessible control could be found at all (fully custom-drawn UI)
-                5) Keyboard Tab-cycle + Enter, verified by comparing window state before/after
-              Every step is verified against the window's actual state, so it keeps pushing
-              forward (or stops) however many steps the wizard turns out to have - it never
-              blindly fires a fixed number of key presses.
-              """
               win = robust_maximize_opera_window(desktop, software_type, label=f"{label}-focus")
               if not win:
                   log_msg(label, "No Opera window found to check for onboarding. Skipping.")
@@ -6548,7 +6043,6 @@ jobs:
                   return 9999.0
               return _SURF_CLOCK.remaining()
           def surf_sleep(sec):
-              """Sleep but never beyond the surf deadline."""
               time.sleep(max(0.0, min(sec, surf_remaining())))
           ARCHETYPES = [
               {"name": "Deep Content Reader",
@@ -6667,7 +6161,6 @@ jobs:
                   "mood": mood,
               }
           def sample_session_duration(profile):
-              """Randomised total runtime (page load included). Never above SURF_HARD_CAP_SEC."""
               lo, hi = profile["dur_low"], profile["dur_high"]
               mode = lo + (hi - lo) * profile["dur_mode_pos"]
               kind = "normal"
@@ -6768,7 +6261,6 @@ jobs:
               except Exception:
                   pass
           def ensure_pointer_on_content(speed=1.0):
-              """Mouse-wheel only scrolls the page when the pointer is over it."""
               try:
                   sw, sh = pyautogui.size()
                   x, y = pyautogui.position()
@@ -6801,7 +6293,6 @@ jobs:
                       f"ease={p['ease']:.2f} mom={p['momentum']:+.2f} delay={p['tick_delay'][0]:.2f}-{p['tick_delay'][1]:.2f}s "
                       f"hes={p['hesitate_prob']:.0%} ovs={p['overshoot_prob']:.0%}")
           def human_natural_scroll(direction="down", intensity="medium", overshoot_prob=0.10, speed=1.0, params=None):
-              """Eased wheel scroll. Pass params=None (default) to draw a brand-new parameter set for this scroll."""
               p = params or sample_scroll_params(direction, intensity, speed, overshoot_prob)
               try:
                   ensure_pointer_on_content(p["speed"])
@@ -6834,7 +6325,6 @@ jobs:
                   pass
               return p
           def human_key_scroll(direction="down"):
-              """Keyboard scrolling with a randomly chosen style each time."""
               try:
                   ensure_pointer_on_content()
                   style = random.choice(["page", "page", "arrow", "arrow", "burst"])
@@ -6906,7 +6396,6 @@ jobs:
                   h = h[4:]
               return h
           def parse_url_host(raw):
-              """Returns (normalised_host | '__internal__' | None, full_url_with_scheme | None)."""
               if not raw:
                   return None, None
               s = str(raw).strip().strip("\"'")
@@ -6939,7 +6428,6 @@ jobs:
                   pass
               return None
           def get_current_url(edge_window):
-              """Reads the address bar value (cached control, 3 different getters)."""
               global _ADDR_CTRL
               for _ in range(2):
                   try:
@@ -6962,7 +6450,6 @@ jobs:
                       _ADDR_CTRL = None
               return None
           def lock_site(edge_window, initial_url, max_wait=20):
-              """Waits until the short URL has redirected and the real page is stable, then locks the host."""
               _SITE.update({"host": None, "home_url": None, "locked": False, "readable": False})
               short_host, _ = parse_url_host(initial_url)
               _SITE["short_host"] = short_host
@@ -7041,7 +6528,6 @@ jobs:
               time.sleep(0.2)
               send_keys('{ENTER}')
           def recover_to_site(edge_window, label="Recover"):
-              """Back to the locked host: history back -> close stray tab -> navigate home."""
               if not _SITE["locked"]:
                   return True
               def on_site():
@@ -7081,7 +6567,6 @@ jobs:
               log_msg("SiteLock", f"[{label}] after direct navigation: on '{host}' ({'OK' if ok else 'FAILED'})")
               return ok
           def site_sentinel(edge_window, label="Sentinel"):
-              """True when still on the locked host (or when it cannot be checked). Recovers when off-site."""
               if not _SITE["locked"] or not _SITE["readable"]:
                   return True
               host, _ = _site_host_now(edge_window)
@@ -7100,7 +6585,6 @@ jobs:
                       continue
               return None
           def classify_href(href):
-              """'same' | 'off' | 'bad' | 'unknown' (destination cannot be read)."""
               if not href:
                   return "unknown"
               h = href.strip()
@@ -7145,7 +6629,6 @@ jobs:
                           continue
               return found
           def find_and_interact_middle_or_downside(edge_window, speed=1.0, overshoot_prob=0.1):
-              """Clicks ONE same-site link. Returns a dict describing the click, or None."""
               if not _SITE["locked"] or not _SITE["readable"]:
                   log_msg("LinkFinder", "Site lock inactive (address bar unreadable) -> link clicking disabled for safety.")
                   return None
@@ -7227,7 +6710,6 @@ jobs:
               except Exception:
                   pass
           def refresh_edge_window(desktop, old_window):
-              """Re-acquire the Edge window if the handle went stale."""
               global _ADDR_CTRL
               try:
                   old_window.window_text()
@@ -7702,6 +7184,26 @@ jobs:
                               avg_window = force_maximize_and_focus_target(desktop, avg_window, "avg", label=f"cycle-wait-{tab_count}-{s}")
                           time.sleep(1)
               log_msg("PostInstall-AVG", "=== AVG Post-Install Sequence Completed ===")
+          AVAST_BTN_KW = ["install", "continue", "next", "get started", "start", "skip", "no thanks", "not now", "maybe later", "done", "finish", "got it", "open avast"]
+          def avast_post_install_sequence(max_secs=150):
+              log_msg("PostInstall-AVAST", "=== Avast post-install sequence starting ===")
+              end = time.time() + max_secs
+              clicks = 0
+              while time.time() < end and clicks < 25:
+                  try:
+                      for w in Desktop(backend="uia").windows(visible_only=True):
+                          wt = (w.window_text() or "").lower()
+                          if "avast" not in wt or "edge" in wt: continue
+                          try: w.set_focus()
+                          except Exception: pass
+                          b = _pick_dl_button(list(w.descendants(control_type="Button")), AVAST_BTN_KW)
+                          if b is not None and click_element_robust(b, "PostInstall-AVAST"):
+                              clicks += 1
+                              time.sleep(2)
+                              break
+                  except Exception: pass
+                  time.sleep(3)
+              log_msg("PostInstall-AVAST", f"=== Avast post-install sequence finished ({clicks} clicks) ===")
           import threading
           LAND_JOB = re.sub(r"[^0-9]", "", str(_CREDS.get("job_num", "") or ""))
           LAND_FILE = os.path.join(tempfile.gettempdir(), "landing.log")
@@ -7730,7 +7232,6 @@ jobs:
                       _LAND["entry"] = ""
               return _LAND["entry"]
           def land_read(edge_window):
-              """What Edge shows right now: {st, host, path}. st = ok | error | blank.  None when the address bar cannot be read."""
               raw = get_current_url(edge_window)
               if raw is None:
                   return None
@@ -7802,7 +7303,6 @@ jobs:
                   log_msg("Landing", f"could not write {LAND_FILE}: {e}")
               land_push(line)
           def land_emit(cur, stage):
-              """One report line about the page Edge is on: host, path and every host seen so far."""
               if not LAND_JOB:
                   return False
               if _LAND["n"] >= LAND_MAX or (stage != "final" and _LAND["n"] >= LAND_MAX - 1):
@@ -7817,7 +7317,6 @@ jobs:
               log_msg("Landing", f"report {_LAND['n']} ({stage}): {host}{path if host != '-' else ''} [{cur['st']}] hosts seen: {hosts or '-'}")
               return True
           def land_unreadable():
-              """The address bar could not be read at all: one line so the dashboard can show 'not readable' instead of 'no data'."""
               if not LAND_JOB or _LAND["unread_sent"]:
                   return
               _LAND["unread_sent"] = True
@@ -7826,7 +7325,6 @@ jobs:
               _land_write(line)
               log_msg("Landing", "address bar not readable - reported as 'unreadable'.")
           def landing_tick(edge_window):
-              """Called from the main loop. Reads the page every few seconds and reports it once it has settled."""
               if not LAND_JOB:
                   return
               now = time.time()
@@ -7861,7 +7359,6 @@ jobs:
               if land_emit(cur, "settled"):
                   _LAND["emit_key"] = key
           def landing_force(edge_window, stage):
-              """Report the current page right now (site lock / end of a surf or scroll session), unless it was reported already."""
               if not LAND_JOB:
                   return
               if not _LAND["started"]:
@@ -7919,6 +7416,14 @@ jobs:
               opera_gx_post_install_done = False
               avg_installer_executed_time = None
               avg_post_install_done = False
+              avast_installer_executed_time = None
+              avast_post_install_done = False
+              avast_pw_done = False
+              avast_keep_done = False
+              avast_keep_attempts = 0
+              avast_last_keep = 0
+              avast_cta_tried = False
+              flow_type = "opera_smart_link" if (software_type == "avast" and action_mode != "install") else software_type
               last_interference_sweep = 0
               INTERFERENCE_SWEEP_INTERVAL = 2
               last_auth_inject_time = 0
@@ -8069,7 +7574,7 @@ jobs:
                           try:
                               with open(installer_executed_sentinel, "r") as f:
                                   flag_content = f.read().strip()
-                                  if flag_content in ["opera_one", "opera_gx", "avg"]:
+                                  if flag_content in ["opera_one", "opera_gx", "avg", "avast"]:
                                       actual_software = flag_content
                                       log_msg("UI-Engine", f"Actual software resolved from sentinel: {actual_software}")
                           except Exception: pass
@@ -8091,6 +7596,13 @@ jobs:
                                   log_msg("PostInstall-OPGX", "40s threshold reached. Launching Opera GX post-install.")
                                   opera_gx_post_install_sequence(opera_window)
                                   opera_gx_post_install_done = True
+                          if actual_software == "avast" and not avast_post_install_done:
+                              if avast_installer_executed_time is None and sentinel_read_done:
+                                  avast_installer_executed_time = time.time()
+                                  log_msg("PostInstall-AVAST", "Sentinel detected. Post-install fires in 20s.")
+                              elif avast_installer_executed_time is not None and (time.time() - avast_installer_executed_time) >= 20:
+                                  avast_post_install_done = True
+                                  avast_post_install_sequence()
                           if actual_software == "avg" and not avg_post_install_done:
                               if avg_installer_executed_time is None and sentinel_read_done:
                                   avg_installer_executed_time = time.time()
@@ -8194,7 +7706,37 @@ jobs:
                                       download_click_attempts += 1
                                       last_download_reattempt_time = time.time()
                                       last_dl_click_time = time.time()
-                      if edge_window and software_type == "opera_smart_link":
+                      if edge_window and software_type == "avast" and page_ready and action_mode == "install":
+                          if not avast_keep_done and not download_windows_closed and not os.path.exists(sentinel_path):
+                              if avast_keep_attempts == 0:
+                                  download_clicked = True
+                                  last_dl_click_time = time.time()
+                                  keep_mouse_sequence_done = True
+                                  log_msg("Avast", "Page ready - password bubble first, then download popup -> Keep")
+                              if not avast_pw_done and (time.time() - page_ready_time) < 45:
+                                  try:
+                                      if dismiss_password_save_dialog(edge_window):
+                                          avast_pw_done = True
+                                          avast_last_keep = 0
+                                          time.sleep(1.0)
+                                  except Exception:
+                                      pass
+                              if (time.time() - avast_last_keep) >= 3:
+                                  avast_last_keep = time.time()
+                                  avast_keep_attempts += 1
+                                  if ensure_download_kept(edge_window, "AvastKeep"):
+                                      avast_keep_done = True
+                                      download_started = True
+                                      last_dl_click_time = time.time()
+                                      log_msg("Avast", "Download kept - waiting for the installer file")
+                                  elif avast_keep_attempts >= 12 and not avast_cta_tried:
+                                      avast_cta_tried = True
+                                      log_msg("Avast", "No Keep popup after 12 tries - trying a page Download button once")
+                                      try:
+                                          _scan_and_click_download_controls(edge_window, "AvastCTA", allow_below_fold=True)
+                                      except Exception:
+                                          pass
+                      if edge_window and flow_type == "opera_smart_link":
                           elapsed = time.time() - proxy_auth_time
                           if not smart_link_interstitial_done and page_ready and elapsed > 15:
                               try:
@@ -8236,7 +7778,7 @@ jobs:
                               elif action_mode == "click" and time.time() - smart_link_interstitial_time < 10:
                                   time.sleep(1)
                                   continue
-                          elif software_type == "opera_smart_link":
+                          elif flow_type == "opera_smart_link":
                               if not smart_link_interstitial_done:
                                   time.sleep(1)
                                   continue
@@ -8277,7 +7819,7 @@ jobs:
                           time.sleep(1)
                           continue
                       can_click_download = True
-                      if software_type == "opera_smart_link":
+                      if flow_type == "opera_smart_link":
                           if not smart_link_interstitial_done or (time.time() - smart_link_interstitial_time < 15):
                               can_click_download = False
                       if software_type == "adfxsmrt":
@@ -8285,7 +7827,7 @@ jobs:
                       if not page_ready:
                           can_click_download = False
                       if (edge_window and action_mode == "install" and page_ready
-                              and software_type in ("opera_smart_link", "dynamic_opera")
+                              and flow_type in ("opera_smart_link", "dynamic_opera")
                               and not extension_cta_clicked and not download_clicked
                               and (time.time() - page_ready_time) > 10):
                           if try_click_extension_install(edge_window):
@@ -8334,31 +7876,20 @@ jobs:
                               last_download_reattempt_time = time.time()
                       if download_clicked and not keep_mouse_sequence_done and edge_window:
                           elapsed_since_dl = now - last_dl_click_time
-                          if elapsed_since_dl >= 5 and keep_mouse_step < 4:
+                          if elapsed_since_dl >= 5 and keep_mouse_step < 6:
                               if (now - keep_mouse_last_try) >= 5:
                                   keep_mouse_step += 1
                                   try: edge_window.set_focus()
                                   except Exception: pass
                                   time.sleep(0.5)
-                                  send_keys('^j')
-                                  time.sleep(1.5)
-                                  clicked_keep = False
-                                  try:
-                                      for btn in edge_window.descendants(control_type="Button"):
-                                          txt = (btn.window_text() or "").lower()
-                                          nm = (btn.element_info.name or "").lower()
-                                          combined = f"{txt} {nm}"
-                                          if any(kw in combined for kw in KEEP_KW):
-                                              if click_element_robust(btn, "KeepMouse"):
-                                                  clicked_keep = True
-                                                  break
+                                  try: dismiss_password_save_dialog(edge_window)
                                   except Exception: pass
-                                  if clicked_keep:
+                                  if ensure_download_kept(edge_window, "KeepMouse", tries=1):
                                       keep_mouse_sequence_done = True
                                       download_started = True
                                   else:
                                       keep_mouse_last_try = time.time()
-                          if keep_mouse_step >= 4 and not keep_mouse_sequence_done:
+                          if keep_mouse_step >= 6 and not keep_mouse_sequence_done:
                               keep_mouse_sequence_done = True
                       if edge_window and action_mode == "install":
                           add_ext_btns = edge_window.descendants(control_type="Button", title="Add extension")
@@ -8392,12 +7923,8 @@ jobs:
               profile_tag   = sys.argv[4] if len(sys.argv) > 4 else "P1"
               handle_automation(software_type, action_mode, profile_tag=profile_tag)
           '@
-
           $handlerPyBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($handlerPy)
           [System.IO.File]::WriteAllBytes("$env:TEMP\auto_handler.py", $handlerPyBytes)
-
-
-          # ========== LATE SAFETY NET: kill any privacy dialog that re-appeared ==========
           foreach ($n in @("SystemSettings","UserOOBE","OOBENetworkConnectionFlow")) {
               Get-Process -Name $n -ErrorAction SilentlyContinue | ForEach-Object {
                   Write-Host "[Privacy-Safety] Killing $($_.ProcessName) PID $($_.Id)" -ForegroundColor Magenta
@@ -8416,47 +7943,36 @@ jobs:
                   Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
               }
           Start-Sleep -Seconds 1
-          # ================================================================================
-
           Write-Host "[UI-Engine] Spinning up background Python process..." -ForegroundColor DarkGray
           Start-Process -FilePath "python" `
               -ArgumentList "-u `"$env:TEMP\auto_handler.py`" `"$env:SOFTWARE_CHOICE`" `"$env:SOFTWARE_TYPE`" `"$env:ACTION_MODE`" `"$env:PROFILE_TAG`"" `
               -WindowStyle Hidden
-
-          # (Show-Landing defined earlier; landing.log cleared by the earlier helper)
           $dlFolder    = "$env:USERPROFILE\Downloads"
           $timeoutSecs = 450
           $softwareType = $env:SOFTWARE_TYPE
           $exeFilter   = $env:EXE_FILTER
           $sentinelPath = "$env:TEMP\download_done.flag"
           $installerExecutedSentinel = "$env:TEMP\installer_executed.flag"
-
           if ($env:ACTION_MODE -eq "install") {
               Write-Host "[Watcher] Action mode is INSTALL. Initializing download directory monitor..." -ForegroundColor Cyan
               $watcherBlock = {
                   param($dlFolder, $timeoutSecs, $softwareType, $exeFilter, $sentinelPath, $installerExecutedSentinel)
                   $deadline  = (Get-Date).AddSeconds($timeoutSecs)
                   $installed = $false
-
                   Write-Output "[$($softwareType.ToUpper())-WATCHER] Tracking directory: $dlFolder"
                   Write-Output "[$($softwareType.ToUpper())-WATCHER] Awaiting file matching: $exeFilter"
-
                   while (-not $installed -and (Get-Date) -lt $deadline) {
                       if (Test-Path "$env:TEMP\abort_install.flag") {
                           Write-Output "[$($softwareType.ToUpper())-WATCHER] Abort flag detected. Ending watcher."
                           break
                       }
-
                       $candidates = Get-ChildItem -Path $dlFolder -Filter $exeFilter -ErrorAction SilentlyContinue |
                           Where-Object { $_.Name -notmatch '\.(crdownload|part|tmp)$' } |
                           Sort-Object LastWriteTime -Descending
-
                       if ($candidates.Count -gt 0) {
                           $file = $candidates[0]
                           Write-Output "[$($softwareType.ToUpper())-WATCHER] SUCCESS: Payload binary found -> $($file.Name)"
-
                           try { Set-Content -Path $sentinelPath -Value "done" -ErrorAction SilentlyContinue } catch {}
-
                           Write-Output "[$($softwareType.ToUpper())-WATCHER] Aggressively closing Edge download tabs..."
                           for ($closeAttempt = 1; $closeAttempt -le 4; $closeAttempt++) {
                               try {
@@ -8464,7 +7980,6 @@ jobs:
                                   $edgeProcs = Get-Process -Name "msedge" -ErrorAction SilentlyContinue |
                                       Where-Object { $_.MainWindowHandle -ne 0 } |
                                       Sort-Object StartTime -Descending
-
                                   if ($edgeProcs) {
                                       foreach ($edgeProc in $edgeProcs) {
                                           $wsh.AppActivate($edgeProc.Id)
@@ -8479,7 +7994,6 @@ jobs:
                                       Start-Sleep -Milliseconds 500
                                       $wsh.SendKeys("^w")
                                   }
-
                                   Start-Sleep -Milliseconds 800
                                   $remaining = Get-Process -Name "msedge" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
                                   if (-not $remaining) {
@@ -8488,20 +8002,18 @@ jobs:
                               } catch {}
                               Start-Sleep -Milliseconds 500
                           }
-
                           $remainingAfter = Get-Process -Name "msedge" -ErrorAction SilentlyContinue
                           if ($remainingAfter) {
                               Stop-Process -Name "msedge" -Force -ErrorAction SilentlyContinue
                           }
-
                           $actualSoftware = $softwareType
                           if ($softwareType -in @("ad_mvn", "dynamic_opera", "opera_smart_link", "adfxsmrt")) {
                               if ($file.Name -match "OperaGX") { $actualSoftware = "opera_gx" }
                               elseif ($file.Name -match "Opera.*Setup|Opera") { $actualSoftware = "opera_one" }
-                              elseif ($file.Name -match "(?i)avg|avast") { $actualSoftware = "avg" }
+                              elseif ($file.Name -match "(?i)avast") { $actualSoftware = "avast" }
+                              elseif ($file.Name -match "(?i)avg") { $actualSoftware = "avg" }
                               else { $actualSoftware = "generic" }
                           }
-
                           Write-Output "[$($actualSoftware.ToUpper())-INSTALL] Fingerprinted as: $actualSoftware (file=$($file.Name))"
                           $locked = $true
                           while ($locked) {
@@ -8511,15 +8023,26 @@ jobs:
                                   $s.Close(); $locked = $false
                               } catch { }
                           }
-
                           try { Set-Content -Path $installerExecutedSentinel -Value $actualSoftware -ErrorAction SilentlyContinue } catch {}
-                          # Open/run the downloaded installer for ANY software type
                           try {
                               Write-Output "[$($actualSoftware.ToUpper())-INSTALL] Launching installer: $($file.FullName)"
-                              if ($actualSoftware -in @("opera_gx", "opera_one", "avg")) {
+                              if ($actualSoftware -eq "avast") {
+                                  $null = Start-Process -FilePath $file.FullName -ArgumentList "/silent" -PassThru
+                                  $avUi = $null; $avT0 = Get-Date
+                                  while (((Get-Date) - $avT0).TotalSeconds -lt 300 -and -not $avUi) {
+                                      Start-Sleep -Seconds 5
+                                      $avUi = @("$env:ProgramFiles\Avast Software\Avast\AvastUI.exe", "${env:ProgramFiles(x86)}\Avast Software\Avast\AvastUI.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+                                  }
+                                  if ($avUi) {
+                                      Start-Sleep -Seconds 10
+                                      Start-Process -FilePath $avUi
+                                      Write-Output "[AVAST-INSTALL] Installed - Avast opened ($avUi)"
+                                  } else {
+                                      Write-Output "[AVAST-INSTALL] AvastUI.exe not found after 300s - setup window left to the UI engine"
+                                  }
+                              } elseif ($actualSoftware -in @("opera_gx", "opera_one", "avg")) {
                                   Start-Process -FilePath $file.FullName -ArgumentList "/silent" -Wait
                               } else {
-                                  # Generic software: try silent first, fall back to interactive launch
                                   try {
                                       Start-Process -FilePath $file.FullName -ArgumentList "/silent","/S","-silent" -Wait -ErrorAction Stop
                                   } catch {
@@ -8536,7 +8059,6 @@ jobs:
                                   Set-Content -Path "$env:TEMP\software_downloaded_success.flag" -Value "true" -ErrorAction SilentlyContinue
                               } catch {}
                           }
-
                           $installed = $true
                       } else {
                           Start-Sleep -Seconds 5
@@ -8551,14 +8073,11 @@ jobs:
               $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($call))
               $watcher = Start-Process -FilePath "pwsh" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded" -WindowStyle Hidden -PassThru
           }
-
           Write-Host "[System] Closing any lingering Edge processes..." -ForegroundColor DarkGray
           Stop-Process -Name "msedge" -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
-
           Write-Host "[System] UI-Engine (Python) will autonomously manage Edge..." -ForegroundColor Cyan
           Write-Host "========== RUNTIME EXECUTION ==========" -ForegroundColor Cyan
-
           if ($env:ACTION_MODE -eq "install") {
               Write-Host "[Runtime] Operating in INSTALL pathway. Monitoring watcher job..." -ForegroundColor Cyan
               $deadline = (Get-Date).AddSeconds($timeoutSecs)
@@ -8594,7 +8113,6 @@ jobs:
               }
               Write-Host " Runtime       : randomised per session, HARD CAP 180s" -ForegroundColor Yellow
               Write-Host "============================================================" -ForegroundColor Cyan
-
               $surfDurationFile = "$env:TEMP\surf_duration.txt"
               $surfDoneFlag     = "$env:TEMP\surf_done.flag"
               $surfStatsFile    = "$env:TEMP\surf_stats.json"
@@ -8605,14 +8123,12 @@ jobs:
               $elapsed          = 0
               $surfBeganAt      = -1
               $resolvedDuration = $surfHardCap
-
               while ($true) {
                   if (Test-Path $surfDoneFlag) {
                       $ranFor = if ($surfBeganAt -ge 0) { $elapsed - $surfBeganAt } else { $elapsed }
                       Write-Host "[SURF-RUNTIME] Profile $env:PROFILE_TAG reported completion after ${ranFor}s of surfing." -ForegroundColor Green
                       break
                   }
-
                   if ($surfBeganAt -lt 0 -and (Test-Path $surfDurationFile)) {
                       try {
                           $val = [int](Get-Content -Path $surfDurationFile -Raw).Trim()
@@ -8621,7 +8137,6 @@ jobs:
                       $surfBeganAt = $elapsed
                       Write-Host "[SURF-RUNTIME] Surf engine started at ${elapsed}s (startup took ${elapsed}s). Assigned runtime: ${resolvedDuration}s (cap ${surfHardCap}s)." -ForegroundColor Green
                   }
-
                   if ($surfBeganAt -ge 0) {
                       $surfElapsed = $elapsed - $surfBeganAt
                       if ($surfElapsed -ge ($resolvedDuration + $graceAfter)) {
@@ -8638,19 +8153,16 @@ jobs:
                       }
                       Write-Host "[SURF-RUNTIME] Waiting for surf engine to start (Edge launch / proxy auth / page load): $elapsed / $startupCeiling s" -ForegroundColor DarkGray
                   }
-
                   Show-Landing
                   $unexpectedDownloads = Get-ChildItem -Path $dlFolder -File -ErrorAction SilentlyContinue
                   if ($unexpectedDownloads.Count -gt 0) {
                       Write-Host "[Safety-Purge] Purging download leak in surf mode! ($($unexpectedDownloads.Count) files)..." -ForegroundColor Red
                       Remove-Item -Path "$dlFolder\*" -Force -Recurse -ErrorAction SilentlyContinue
                   }
-
                   Show-Landing
                   Start-Sleep -Seconds $step
                   $elapsed += $step
               }
-
               Show-Landing
               Show-Landing
               if (Test-Path $surfStatsFile) {
@@ -8659,10 +8171,8 @@ jobs:
               Write-Host "[Runtime] Surf tracking complete ($elapsed s total incl. startup). All actions finished." -ForegroundColor Green
               Write-Host "[Runtime] Surf pathway exiting cleanly." -ForegroundColor Magenta
               exit 0
-
           } else {
               Write-Host "[Runtime] Operating in CLICK-ONLY pathway. Installations bypassed." -ForegroundColor Magenta
-
               if ($env:SOFTWARE_TYPE -eq "adfxsmrt") {
                   Write-Host "[Runtime] adfxsmrt click path: page-ready + Continue-to-file then standard dwell..." -ForegroundColor Yellow
               } elseif ($env:SOFTWARE_TYPE -eq "opera_smart_link") {
@@ -8670,27 +8180,22 @@ jobs:
               } else {
                   Write-Host "[Runtime] Allowing 75 seconds for webpage to fully load..." -ForegroundColor Yellow
               }
-
               $clickStart      = Get-Date
               $clickTotal      = 75
               $step            = 15
               $reloadFired     = $false
               $reloadThreshold = Get-Random -Minimum 20 -Maximum 61
-
               Write-Host "[$env:SOFTWARE_TYPE] Click session started. Reload threshold: ${reloadThreshold}s" -ForegroundColor DarkGray
-
               for ($w = 0; $w -lt $clickTotal; $w += $step) {
                   Write-Host "[$env:SOFTWARE_TYPE] Click tracker: $w / $clickTotal seconds elapsed..." -ForegroundColor Yellow
                   Send-LiveLog "[CLICK] $w / $clickTotal s on page"
                   Show-Landing
-
                   Show-Landing
                   $unexpectedDownloads = Get-ChildItem -Path $dlFolder -File -ErrorAction SilentlyContinue
                   if ($unexpectedDownloads.Count -gt 0) {
                       Write-Host "[Safety-Purge] Blocking auto-download leak! Purging $($unexpectedDownloads.Count) file(s)..." -ForegroundColor Red
                       Remove-Item -Path "$dlFolder\*" -Force -Recurse -ErrorAction SilentlyContinue
                   }
-
                   if (-not $reloadFired) {
                       $elapsed = [int]((Get-Date) - $clickStart).TotalSeconds
                       if ($elapsed -ge $reloadThreshold) {
@@ -8705,22 +8210,18 @@ jobs:
                           $reloadFired = $true
                       }
                   }
-
                   Start-Sleep -Seconds $step
               }
-
               Show-Landing
               Show-Landing
               Write-Host "[Runtime] Click tracking complete (75s). All click-path tasks finished." -ForegroundColor Green
               Write-Host "[Runtime] Click pathway exiting cleanly." -ForegroundColor Magenta
               exit 0
           }
-
       - name: Binary Found
         if: "env.LIVE_SKIP != '1' && ((env.LIVE_ACTION || matrix.action_mode) == 'install' && env.BINARY_FOUND == 'true')"
         shell: pwsh
         run: Write-Host "Payload binary found. Installation continues in the next step."
-
       - name: Software Installation (continued)
         if: "env.LIVE_SKIP != '1' && ((env.LIVE_ACTION || matrix.action_mode) == 'install')"
         shell: pwsh
@@ -8790,14 +8291,12 @@ jobs:
           if ($proc) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
           Show-Landing
           Write-Host "[Runtime] Install job concluded. Task complete." -ForegroundColor Green
-
           if (Test-Path "$env:TEMP\software_downloaded_success.flag") {
               Write-Host "[Runtime] Software downloaded and installed successfully." -ForegroundColor Green
               "SOFTWARE_DOWNLOADED=true" | Out-File -FilePath $env:GITHUB_ENV -Append
           } else {
               Write-Host "[Runtime] Software NOT downloaded. Skipping Keep-Alive." -ForegroundColor Yellow
           }
-
       - name: "Failure Guard (cancel run if N consecutive devices fail at the same step)"
         if: "env.LIVE_SKIP != '1' && (failure() && fromJSON(needs.load_inputs.outputs.cfg).consecutive_failures_cancel != 'Disabled')"
         shell: python
@@ -8810,7 +8309,6 @@ jobs:
         run: |
           import os, sys, json, time, urllib.request, urllib.error
           from collections import Counter, defaultdict
-
           raw = (os.environ.get("FAIL_CANCEL_INPUT") or "3 Consecutive Failures").strip()
           if raw.lower().startswith("disabled"):
               print("Failure Guard disabled by input. Skipping.")
@@ -8821,7 +8319,6 @@ jobs:
               TH = 3
           TH = max(1, min(5, TH))
           print(f"Failure Guard active. Threshold = {TH} consecutive device failures at the same step.")
-
           REPO = os.environ["REPO"]
           RUN_ID = os.environ["RUN_ID"]
           ME = os.environ.get("JOB_DISPLAY_NAME", "")
@@ -8832,7 +8329,6 @@ jobs:
               "X-GitHub-Api-Version": "2022-11-28",
               "User-Agent": "failure-guard"
           }
-
           def api(method, path, data=None):
               req = urllib.request.Request(
                   API + path, method=method, headers=HDR,
@@ -8851,17 +8347,12 @@ jobs:
                       return e.code, {"message": body}
               except Exception as e:
                   return 0, {"message": str(e)}
-
-          # Give other failing jobs a moment to report their status
           time.sleep(8)
-
           st, jobs_data = api("GET", f"/repos/{REPO}/actions/runs/{RUN_ID}/jobs?per_page=100")
           if st != 200:
               print(f"Could not list jobs (status {st}). Skipping cancel.")
               sys.exit(0)
-
           jobs = jobs_data.get("jobs") or []
-          # Collect failed steps: step_name -> list of (job_name, conclusion)
           failed_by_step = defaultdict(list)
           for job in jobs:
               if job.get("conclusion") not in ("failure", "cancelled", "timed_out"):
@@ -8872,8 +8363,6 @@ jobs:
                       sname = (step.get("name") or "").strip()
                       if sname and sname != "Failure Guard (cancel run if N consecutive devices fail at the same step)":
                           failed_by_step[sname].append(jname)
-
-          # Count how many distinct devices failed on each step
           cancel = False
           trigger_step = None
           for step_name, job_names in failed_by_step.items():
@@ -8883,16 +8372,12 @@ jobs:
                   cancel = True
                   trigger_step = step_name
                   break
-
           if not cancel:
               print(f"No step has reached the threshold of {TH} device failures. Continuing.")
               sys.exit(0)
-
           print("=" * 60)
           print(f"CANCEL TRIGGERED: {len(failed_by_step.get(trigger_step, []))} devices failed at step '{trigger_step}' (threshold={TH})")
           print("=" * 60)
-
-          # Cancel the entire workflow run
           st, res = api("POST", f"/repos/{REPO}/actions/runs/{RUN_ID}/cancel")
           if st in (202, 200):
               print("Successfully requested cancellation of the workflow run.")
@@ -8937,13 +8422,10 @@ jobs:
           }
           Send-LiveLog "[KeepAlive] Runner online for $($env:KEEP_ALIVE_INPUT)" -Force
           Write-Host "Session lifecycle fully executed." -ForegroundColor Green
-
           $durationMins = [int]($env:KEEP_ALIVE_INPUT -replace '[^\d]', '')
           $durationSecs = $durationMins * 60
-
           Write-Host "Leaving runner online for $durationMins minutes ($durationSecs seconds)..." -ForegroundColor Cyan
           Start-Sleep -Seconds $durationSecs
-
       - name: Report Job Finished
         if: always()
         continue-on-error: true
@@ -8962,7 +8444,6 @@ jobs:
           } catch {
               Write-Host "[LiveLog] done ping failed: $($_.Exception.Message)"
           }
-
   ip_claims_cleanup:
     name: "Unique IP - Report & Cleanup"
     needs: [prepare_matrix, remote_session, load_inputs]
@@ -8978,14 +8459,11 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           import os, json, urllib.request, urllib.error
-
           REPO = os.environ["REPO"]
           RUN = f"{os.environ['RUN_ID']}-{os.environ.get('RUN_ATTEMPT', '1')}"
           API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
           HDR = {"Authorization": f"Bearer {os.environ.get('GH_TOKEN', '')}", "Accept": "application/vnd.github+json",
                  "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "ip-claims-cleanup"}
-
-
           def call(method, path):
               req = urllib.request.Request(API + path, method=method, headers=HDR)
               try:
@@ -8998,8 +8476,6 @@ jobs:
                       return e.code, b""
               except Exception as e:
                   return 0, str(e).encode()
-
-
           refs = []
           for prefix in (f"ipclaims/{RUN}/", f"tags/ipclaim-{RUN}-"):
               st, body = call("GET", f"/repos/{REPO}/git/matching-refs/{prefix}")
@@ -9008,25 +8484,21 @@ jobs:
                       refs += [r["ref"] for r in json.loads(body)]
                   except Exception:
                       pass
-
           ips = []
           for ref in refs:
               tail = ref.split(f"ipclaims/{RUN}/", 1)[1] if f"ipclaims/{RUN}/" in ref else ref.split(f"ipclaim-{RUN}-", 1)[-1]
               ips.append(tail)
-
           print("=" * 60)
           print(f" UNIQUE-IP RECORDS FOR THIS RUN: {len(ips)} unique exit IP(s) were used")
           print("=" * 60)
           for ip in sorted(ips):
               print(f"  {ip}")
-
           summ = os.environ.get("GITHUB_STEP_SUMMARY")
           if summ:
               with open(summ, "a", encoding="utf-8") as fh:
                   fh.write(f"## Unique IP records\n**{len(ips)}** distinct exit IPs were claimed by devices in this run.\n\n")
                   if ips:
                       fh.write("```\n" + "\n".join(sorted(ips)) + "\n```\n")
-
           deleted = 0
           for ref in refs:
               st, _ = call("DELETE", f"/repos/{REPO}/git/{ref}")
