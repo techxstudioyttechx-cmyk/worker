@@ -3710,7 +3710,7 @@ jobs:
          try { Invoke-RestMethod -Uri $u -Method Post -Headers $h -Body $body -TimeoutSec 5 | Out-Null } catch {}
        }
        Write-Host "========== PRIVACY OOBE DISMISSAL (windows-11-arm) ==========" -ForegroundColor Cyan
-       LL "[Privacy] Primary=Tab+detect+Enter; backup=mouse; tertiary=UIA/kill"
+       LL "[Privacy] Primary=mouse; secondary=UIA; tertiary=kill (no Tab/Enter)"
        Write-Host "[Privacy] Installing pyautogui / pywinauto..." -ForegroundColor DarkGray
        python -m pip install --upgrade pip --quiet 2>$null
        python -m pip install pyautogui pywinauto pygetwindow pillow --quiet
@@ -3720,60 +3720,44 @@ jobs:
          Write-Host "[Privacy] GUI packages ready" -ForegroundColor Green
        }
        $b64 = ''
-       $b64 += 'aW1wb3J0IG9zLHN5cyx0aW1lLHJlLHN1YnByb2Nlc3MscmFuZG9tLGN0eXBlcwpkZWYgTChtKTogcHJpbnQobSwgZmx1c2g9VHJ1ZSkKdHJ5OgogaW1wb3J0IHB5YXV0b2d1aTsgcHlhdXRvZ3VpLkZBSUxTQUZFPUZhbHNlOyBweWF1dG9ndWkuUEFVU0U9MC4wNQpl'
-       $b64 += 'eGNlcHQgRXhjZXB0aW9uOgogcHlhdXRvZ3VpPU5vbmUKdHJ5OgogZnJvbSBweXdpbmF1dG8gaW1wb3J0IERlc2t0b3AKIGZyb20gcHl3aW5hdXRvLmtleWJvYXJkIGltcG9ydCBzZW5kX2tleXMKZXhjZXB0IEV4Y2VwdGlvbjoKIERlc2t0b3A9Tm9uZTsgc2VuZF9r'
-       $b64 += 'ZXlzPU5vbmUKVElUTEVfUkU9cmUuY29tcGlsZShyInByaXZhY3l8Y29uZmlkZW50aWFsfGRhdGVuc2NodXR6fHByaXZhY2lkYWR8aW1wb3N0YXppb25pfGNob29zZSBwcml2YWN5IixyZS5JKQpORVhUX1JFPXJlLmNvbXBpbGUociJeKE5leHR8U3VpdmFudHxXZWl0'
-       $b64 += 'ZXJ8QXZhbnRpfFNpZ3VpZW50ZXxWb2xnZW5kZXxEYWxlaikkIixyZS5JKQpBQ0NfUkU9cmUuY29tcGlsZShyIl4oQWNjZXB0fEFncmVlfENvbnRpbnVlfEFjZXB0YXJ8QWt6ZXB0aWVyZW58QWNjZXR0YXxPS3xBY2NlcHRlcikkIixyZS5JKQpFWENfUkU9cmUuY29t'
-       $b64 += 'cGlsZShyImFjY2Vzc2lifGVhc2Ugb2YgYWNjZXNzfG5hcnJhdG9yfG1hZ25pZmllcnxmYWNpbGl0ZXxlaW5nYWJlaGlsZmUiLHJlLkkpCmRlZiBGRyhoKToKIHRyeTogY3R5cGVzLndpbmRsbC51c2VyMzIuU2V0Rm9yZWdyb3VuZFdpbmRvdyhoKQogZXhjZXB0IEV4'
-       $b64 += 'Y2VwdGlvbjogcGFzcwpkZWYgVygpOgogZj1bXQogaWYgRGVza3RvcCBpcyBOb25lOiByZXR1cm4gZgogZm9yIGJlIGluICgidWlhIiwid2luMzIiKToKICB0cnk6CiAgIGZvciB3IGluIERlc2t0b3AoYmFja2VuZD1iZSkud2luZG93cygpOgogICAgdHJ5OgogICAg'
-       $b64 += 'IHQ9KHcud2luZG93X3RleHQoKSBvciAiIikuc3RyaXAoKTsgYj10CiAgICAgaWYgbm90IFRJVExFX1JFLnNlYXJjaCh0IG9yICIiKToKICAgICAgdHJ5OiBiPSIgIi5qb2luKChjLndpbmRvd190ZXh0KCkgb3IgIiIpIGZvciBjIGluIHcuZGVzY2VuZGFudHMoKVs6'
-       $b64 += 'ODBdKQogICAgICBleGNlcHQgRXhjZXB0aW9uOiBiPXQgb3IgIiIKICAgICAgaWYgbm90IFRJVExFX1JFLnNlYXJjaChiIG9yICIiKTogY29udGludWUKICAgICAgaWYgbm90IHQ6IHQ9KGJbOjgwXSBpZiBiIGVsc2UgIihwcml2YWN5IGhvc3QpIikKICAgICByPXcu'
-       $b64 += 'cmVjdGFuZ2xlKCkKICAgICBmLmFwcGVuZCh7IndpbiI6dywidGl0bGUiOnQsInJlY3QiOihyLmxlZnQsci50b3Asci5yaWdodCxyLmJvdHRvbSl9KQogICAgZXhjZXB0IEV4Y2VwdGlvbjogY29udGludWUKICBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiByZXR1cm4g'
-       $b64 += 'ZgpkZWYgUygpOiByZXR1cm4gbGVuKFcoKSk+MApkZWYgUFQoKToKIHRyeToKICBpZiBzZW5kX2tleXM6IHNlbmRfa2V5cygie1RBQn0iKQogIGVsaWYgcHlhdXRvZ3VpOiBweWF1dG9ndWkucHJlc3MoInRhYiIpCiAgZWxzZTogcmV0dXJuIEZhbHNlCiAgcmV0dXJu'
-       $b64 += 'IFRydWUKIGV4Y2VwdCBFeGNlcHRpb246IHJldHVybiBGYWxzZQpkZWYgUEUoKToKIHRyeToKICBpZiBzZW5kX2tleXM6IHNlbmRfa2V5cygie0VOVEVSfSIpCiAgZWxpZiBweWF1dG9ndWk6IHB5YXV0b2d1aS5wcmVzcygiZW50ZXIiKQogIGVsc2U6IHJldHVybiBG'
-       $b64 += 'YWxzZQogIHJldHVybiBUcnVlCiBleGNlcHQgRXhjZXB0aW9uOiByZXR1cm4gRmFsc2UKZGVmIEZXKHdpbik6CiBvaz1GYWxzZQogdHJ5OiB3aW4uc2V0X2ZvY3VzKCk7IHRpbWUuc2xlZXAoMC40KTsgb2s9VHJ1ZQogZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwogdHJ5'
-       $b64 += 'OgogIGg9d2luLmhhbmRsZQogIGlmIGg6IEZHKGgpCiBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiBpZiBub3Qgb2s6CiAgdHJ5OiB3aW4uY2xpY2tfaW5wdXQoKTsgdGltZS5zbGVlcCgwLjMpOyBvaz1UcnVlCiAgZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwogcmV0dXJu'
-       $b64 += 'IG9rCmRlZiBBTkNIT1IocmVjdCk6CiBpZiBweWF1dG9ndWkgaXMgTm9uZSBvciByZWN0IGlzIE5vbmU6IHJldHVybgogbCx0LHIsYj1yZWN0OyB3LGg9bWF4KDEsci1sKSxtYXgoMSxiLXQpCiB4LHk9bCt3KjAuMDgsdCtoKjAuMTYKIHRyeToKICBMKCJbUF0gYW5j'
-       $b64 += 'aG9yIGNsaWNrICglZCwlZCkgZm9yIHJlYWwga2V5Ym9hcmQgZm9jdXMiJSh4LHkpKQogIHB5YXV0b2d1aS5tb3ZlVG8oaW50KHgpLGludCh5KSxkdXJhdGlvbj0wLjE1KTsgdGltZS5zbGVlcCgwLjA1KTsgcHlhdXRvZ3VpLmNsaWNrKCk7IHRpbWUuc2xlZXAoMC4z'
-       $b64 += 'KQogZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwpkZWYgR0ZCKHdpbik6CiB0cnk6CiAgZm9yIGIgaW4gd2luLmRlc2NlbmRhbnRzKGNvbnRyb2xfdHlwZT0iQnV0dG9uIik6CiAgIHRyeToKICAgIG49KGIud2luZG93X3RleHQoKSBvciAiIikuc3RyaXAoKQogICAgaWYg'
-       $b64 += 'bm90IG46IGNvbnRpbnVlCiAgICB0cnk6CiAgICAgaWYgYi5oYXNfa2V5Ym9hcmRfZm9jdXMoKTogcmV0dXJuIG4KICAgIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKICAgZXhjZXB0IEV4Y2VwdGlvbjogY29udGludWUKIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKIHJl'
-       $b64 += 'dHVybiBOb25lCmRlZiBUQUJfVE8od2luLCB0Z3QsIGxhYmVsLCBteD0xOCwgZHM9MS4zKToKIEwoIltQXSBQUklNQVJZIFRhYi1zZWxlY3QgJyVzJyAoJS4xZnMvdGFiKSIlKGxhYmVsLCBkcykpCiByZWN0PU5vbmUKIGlmIHdpbiBpcyBub3QgTm9uZToKICB0cnk6'
-       $b64 += 'CiAgIHI9d2luLnJlY3RhbmdsZSgpOyByZWN0PShyLmxlZnQsci50b3Asci5yaWdodCxyLmJvdHRvbSkKICBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiAgRlcod2luKTsgQU5DSE9SKHJlY3QpCiBmb3IgaSBpbiByYW5nZSgxLCBteCsxKToKICBpZiBub3QgUFQoKTog'
-       $b64 += 'YnJlYWsKICB0aW1lLnNsZWVwKGRzKQogIGY9R0ZCKHdpbikgaWYgd2luIGlzIG5vdCBOb25lIGVsc2UgTm9uZQogIGlmIGY6CiAgIGlmIEVYQ19SRS5zZWFyY2goZiBvciAiIik6CiAgICBMKCJbUF0gc2tpcCBleGNsdWRlZCBjdHJsICVyIChhY2Nlc3NpYmlsaXR5'
-       $b64 += 'IHdpZGdldCkiJWYpOyBjb250aW51ZQogICBpZiB0Z3QubWF0Y2goZik6CiAgICBMKCJbUF0gVEFSR0VUICclcycgc2VsZWN0ZWQgLT4gRU5URVIiJWYpCiAgICB0aW1lLnNsZWVwKDAuMyk7IFBFKCk7IHRpbWUuc2xlZXAoMS4yKTsgcmV0dXJuIFRydWUKIEwoIltQ'
-       $b64 += 'XSBubyBjb25maXJtICclcycgYWZ0ZXIgJWQgdGFicyAtPiBFTlRFUiBiZXN0LWVmZm9ydCIlKGxhYmVsLCBteCkpCiBQRSgpOyB0aW1lLnNsZWVwKDEuMik7IHJldHVybiBGYWxzZQpkZWYgUkVDVF9PRih3aW4sIHRndCk6CiBpZiB3aW4gaXMgTm9uZTogcmV0dXJu'
-       $b64 += 'IE5vbmUKIHRyeToKICBmb3IgYiBpbiB3aW4uZGVzY2VuZGFudHMoY29udHJvbF90eXBlPSJCdXR0b24iKToKICAgdHJ5OiBuPShiLndpbmRvd190ZXh0KCkgb3IgIiIpLnN0cmlwKCkKICAgZXhjZXB0IEV4Y2VwdGlvbjogY29udGludWUKICAgaWYgbm90IG4gb3Ig'
-       $b64 += 'RVhDX1JFLnNlYXJjaChuKTogY29udGludWUKICAgaWYgdGd0Lm1hdGNoKG4pOgogICAgdHJ5OgogICAgIHI9Yi5yZWN0YW5nbGUoKTsgcmV0dXJuIChyLmxlZnQsci50b3Asci5yaWdodCxyLmJvdHRvbSkKICAgIGV4Y2VwdCBFeGNlcHRpb246IGNvbnRpbnVlCiBl'
-       $b64 += 'eGNlcHQgRXhjZXB0aW9uOiBwYXNzCiByZXR1cm4gTm9uZQpkZWYgQ0xJQ0soeCx5LGxhYmVsKToKIGlmIHB5YXV0b2d1aSBpcyBOb25lOiByZXR1cm4gRmFsc2UKIHRyeToKICBMKCJbUF0gbW91c2UgJXMgKCVkLCVkKSIlKGxhYmVsLGludCh4KSxpbnQoeSkpKQog'
-       $b64 += 'IHB5YXV0b2d1aS5tb3ZlVG8oaW50KHgpLGludCh5KSxkdXJhdGlvbj0wLjIpOyB0aW1lLnNsZWVwKDAuMSk7IHB5YXV0b2d1aS5jbGljaygpOyByZXR1cm4gVHJ1ZQogZXhjZXB0IEV4Y2VwdGlvbjogcmV0dXJuIEZhbHNlCmRlZiBDTEFNUCh4LHksc3csc2gpOgog'
-       $b64 += 'ZHgsZHk9c3cqMC45MCxzaCowLjkwCiBpZiB4Pj1keCBhbmQgeT49ZHk6IHg9bWluKHgsZHgtNjApOyB5PW1pbih5LGR5LTYwKQogcmV0dXJuIHgseQpkZWYgTU9VU0VfVE8od2luLCB0Z3QsIHJlY3Q9Tm9uZSk6CiBzdyxzaD0ocHlhdXRvZ3VpLnNpemUoKSBpZiBw'
-       $b64 += 'eWF1dG9ndWkgZWxzZSAoMTkyMCwxMDgwKSkKIGJyPVJFQ1RfT0Yod2luLCB0Z3QpCiBpZiBicjoKICBsLHQscixiPWJyOyBjeCxjeT0obCtyKS8yLjAsKHQrYikvMi4wCiAgY3gsY3k9Q0xBTVAoY3gsY3ksc3csc2gpCiAgTCgiW1BdIFNFQ09OREFSWSBtb3VzZSAt'
-       $b64 += 'PiBleGFjdCBidXR0b24gcmVjdCAlcyIlKGJyLCkpCiAgcmV0dXJuIENMSUNLKGN4LGN5LCJleGFjdCIpCiBMKCJbUF0gU0VDT05EQVJZIG1vdXNlIC0+IG5vIGV4YWN0IHJlY3QsIHNhZmUgem9uZSAoYXZvaWRzIGFjY2Vzc2liaWxpdHkgY29ybmVyKSIpCiBpZiBy'
-       $b64 += 'ZWN0OgogIGwsdCxyLGI9cmVjdDsgdyxoPW1heCgxLHItbCksbWF4KDEsYi10KQogIHB0cz1bKGwrdyowLjc2LHQraCowLjgwKSwobCt3KjAuODAsdCtoKjAuODMpLChsK3cqMC43Mix0K2gqMC43OCldCiBlbHNlOgogIHB0cz1bKHN3KjAuNTgsc2gqMC42OCksKHN3'
-       $b64 += 'KjAuNTUsc2gqMC42NSksKHN3KjAuNjEsc2gqMC43MSldCiBvaz1GYWxzZQogZm9yIGksKHgseSkgaW4gZW51bWVyYXRlKHB0cyk6CiAgeCx5PUNMQU1QKHgseSxzdyxzaCkKICBpZiBDTElDSyh4LHksInpvbmUtJWQiJWkpOiBvaz1UcnVlCiAgdGltZS5zbGVlcCgw'
-       $b64 += 'LjQpCiByZXR1cm4gb2sKZGVmIERJU01JU1NfUE9QVVBTKCk6CiBmb3IgbiBpbiAoIlN0YXJ0TWVudUV4cGVyaWVuY2VIb3N0IiwiU2VhcmNoSG9zdCIsIlNlYXJjaEFwcCIsIldpblN0b3JlLkFwcCIpOgogIHRyeToKICAgcj1zdWJwcm9jZXNzLnJ1bihbInRhc2tr'
-       $b64 += 'aWxsIiwiL0YiLCIvSU0iLG4rIi5leGUiXSxjYXB0dXJlX291dHB1dD1UcnVlLHRpbWVvdXQ9NikKICAgaWYgci5yZXR1cm5jb2RlPT0wOiBMKCJbUF0gY2xvc2VkIHN0cmF5IHBvcHVwOiAlcyIlbikKICBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiB0cnk6CiAgaWYg'
-       $b64 += 'c2VuZF9rZXlzOiBzZW5kX2tleXMoIntFU0N9IikKICBlbGlmIHB5YXV0b2d1aTogcHlhdXRvZ3VpLnByZXNzKCJlc2MiKQogZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwpkZWYgVUlBX0lOVk9LRSh3aW4sIHRndCwgbGFiZWwpOgogaWYgd2luIGlzIE5vbmU6IHJldHVy'
-       $b64 += 'biBGYWxzZQogdHJ5OgogIGZvciBiIGluIHdpbi5kZXNjZW5kYW50cyhjb250cm9sX3R5cGU9IkJ1dHRvbiIpOgogICBuPShiLndpbmRvd190ZXh0KCkgb3IgIiIpLnN0cmlwKCkKICAgaWYgbm90IG4gb3IgRVhDX1JFLnNlYXJjaChuKTogY29udGludWUKICAgaWYg'
-       $b64 += 'dGd0Lm1hdGNoKG4pOgogICAgTCgiW1BdIFRFUlRJQVJZIFVJQSBpbnZva2UgJXIiJW4pCiAgICB0cnk6IGIuY2xpY2tfaW5wdXQoKQogICAgZXhjZXB0IEV4Y2VwdGlvbjoKICAgICB0cnk6IGIuaW52b2tlKCkKICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICBy'
-       $b64 += 'PWIucmVjdGFuZ2xlKCk7IENMSUNLKChyLmxlZnQrci5yaWdodCkvMiwoci50b3Arci5ib3R0b20pLzIsbikKICAgIHRpbWUuc2xlZXAoMS4yKTsgcmV0dXJuIFRydWUKIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKIHJldHVybiBGYWxzZQpkZWYgS0lMTCgpOgogZm9y'
-       $b64 += 'IG4gaW4gKCJTeXN0ZW1TZXR0aW5ncyIsIlVzZXJPT0JFIiwiT09CRU5ldHdvcmtDb25uZWN0aW9uRmxvdyIpOgogIHRyeTogc3VicHJvY2Vzcy5ydW4oWyJ0YXNra2lsbCIsIi9GIiwiL0lNIixuKyIuZXhlIl0sY2FwdHVyZV9vdXRwdXQ9VHJ1ZSx0aW1lb3V0PTgp'
-       $b64 += 'CiAgZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwpMKCJbUF0gMSlUYWIrZGV0ZWN0K0VudGVyIFBSSU1BUlkgKHJvYnVzdCBmb2N1cykgIDIpbW91c2UgU0VDT05EQVJZIChleGFjdC1yZWN0LCBhdm9pZHMgYWNjZXNzaWJpbGl0eSB3aWRnZXQpICAzKVVJQS9raWxsIikK'
-       $b64 += 'ZGVhZGxpbmU9dGltZS50aW1lKCkrMTEwOyBybj0wOyBjbGVhcmVkPUZhbHNlOyBURD0xLjM7IEdBUD0zLjUKd2hpbGUgdGltZS50aW1lKCk8ZGVhZGxpbmU6CiBybis9MQogd2lucz1XKCkKIEwoIltQXSByb3VuZCAlZCAtICVkIHdpbmRvdyhzKSIlKHJuLGxlbih3'
-       $b64 += 'aW5zKSkpCiB3bz13aW5zWzBdWyJ3aW4iXSBpZiB3aW5zIGVsc2UgTm9uZQogcmM9d2luc1swXVsicmVjdCJdIGlmIHdpbnMgZWxzZSBOb25lCiBUQUJfVE8od28sIE5FWFRfUkUsICJOZXh0IiwgbXg9MTgsIGRzPVREKQogR0FQPXJhbmRvbS51bmlmb3JtKDMuMCw1'
-       $b64 += 'LjApCiBMKCJbUF0gd2FpdGluZyAlLjFmcyBiZXR3ZWVuIE5leHQgYW5kIEFjY2VwdCIlR0FQKQogdGltZS5zbGVlcChHQVApCiB3Mj1XKCkKIHdvMj13MlswXVsid2luIl0gaWYgdzIgZWxzZSB3bwogcmMyPXcyWzBdWyJyZWN0Il0gaWYgdzIgZWxzZSByYwogaWYg'
-       $b64 += 'dzI6IFRBQl9UTyh3bzIsIEFDQ19SRSwgIkFjY2VwdCIsIG14PTE4LCBkcz1URCkKIHRpbWUuc2xlZXAoMS41KQogaWYgbm90IFMoKToKICB0aW1lLnNsZWVwKDEuMikKICBpZiBub3QgUygpOiBMKCJbUF0gZ29uZSBhZnRlciBUYWIvRW50ZXIgLSBTVUNDRVNTIik7'
-       $b64 += 'IGNsZWFyZWQ9VHJ1ZTsgYnJlYWsKIGlmIFMoKToKICBMKCJbUF0gU0VDT05EQVJZIG1vdXNlIHBhc3MiKQogIE1PVVNFX1RPKHdvMiwgTkVYVF9SRSwgcmMyKTsgRElTTUlTU19QT1BVUFMoKQogIHRpbWUuc2xlZXAoR0FQKQogIE1PVVNFX1RPKHdvMiwgQUNDX1JF'
-       $b64 += 'LCByYzIpOyBESVNNSVNTX1BPUFVQUygpCiAgdGltZS5zbGVlcCgxLjUpCiAgaWYgbm90IFMoKToKICAgdGltZS5zbGVlcCgxLjApCiAgIGlmIG5vdCBTKCk6IEwoIltQXSBnb25lIGFmdGVyIG1vdXNlIC0gU1VDQ0VTUyIpOyBjbGVhcmVkPVRydWU7IGJyZWFrCiBp'
-       $b64 += 'ZiBTKCk6CiAgdzM9VygpOyB4Mz13M1swXVsid2luIl0gaWYgdzMgZWxzZSB3bwogIEwoIltQXSBURVJUSUFSWSBVSUEiKQogIFVJQV9JTlZPS0UoeDMsIE5FWFRfUkUsICJOZXh0Iik7IHRpbWUuc2xlZXAoR0FQKQogIFVJQV9JTlZPS0UoeDMsIEFDQ19SRSwgIkFj'
-       $b64 += 'Y2VwdCIpOyB0aW1lLnNsZWVwKDEuMikKICBpZiBub3QgUygpOiBjbGVhcmVkPVRydWU7IGJyZWFrCiBpZiBTKCkgYW5kIHJuPj0zOgogIEwoIltQXSBURVJUSUFSWSBraWxsIik7IEtJTEwoKTsgdGltZS5zbGVlcCgyKQogIGlmIG5vdCBTKCk6IGNsZWFyZWQ9VHJ1'
-       $b64 += 'ZTsgYnJlYWsKIGlmIHJuPj00OiBicmVhawppZiBub3QgY2xlYXJlZDoKIEwoIltQXSBmaW5hbCBUYWIra2lsbCIpCiB3aW5zPVcoKTsgdz13aW5zWzBdWyJ3aW4iXSBpZiB3aW5zIGVsc2UgTm9uZQogVEFCX1RPKHcsIE5FWFRfUkUsICJOZXh0IiwgbXg9MTQsIGRz'
-       $b64 += 'PVREKTsgdGltZS5zbGVlcChHQVApCiB3aW5zPVcoKTsgdz13aW5zWzBdWyJ3aW4iXSBpZiB3aW5zIGVsc2UgdwogVEFCX1RPKHcsIEFDQ19SRSwgIkFjY2VwdCIsIG14PTE0LCBkcz1URCkKIERJU01JU1NfUE9QVVBTKCk7IEtJTEwoKTsgdGltZS5zbGVlcCgyKTsg'
-       $b64 += 'Y2xlYXJlZD1ub3QgUygpCmVwPW9zLmVudmlyb24uZ2V0KCJHSVRIVUJfRU5WIiwiIikKaWYgY2xlYXJlZDoKIEwoIltQXSBTVUNDRVNTIC0gZGlhbG9nIGNsZWFyZWQiKQogaWYgZXA6IG9wZW4oZXAsImEiLGVuY29kaW5nPSJ1dGYtOCIpLndyaXRlKCJQUklWQUNZ'
-       $b64 += 'X0NMRUFSRUQ9dHJ1ZVxuIikKZWxzZToKIEwoIltQXSBVTkNPTkZJUk1FRCAtIGNvbnRpbnVpbmciKQogaWYgZXA6IG9wZW4oZXAsImEiLGVuY29kaW5nPSJ1dGYtOCIpLndyaXRlKCJQUklWQUNZX0NMRUFSRUQ9ZmFsc2VcbiIpCnN5cy5leGl0KDApCg=='
+       $b64 += 'aW1wb3J0IG9zLHN5cyx0aW1lLHJlLHN1YnByb2Nlc3MscmFuZG9tLGN0eXBlcwpkZWYgTChtKTogcHJpbnQobSwgZmx1c2g9VHJ1ZSkKdHJ5OgogaW1wb3J0IHB5YXV0b2d1aTsgcHlhdXRvZ3VpLkZBSUxTQUZFPUZhbHNlOyBweWF1dG9ndWkuUEFVU0U9MC4wNQpleGNlcHQgRXhjZXB0aW9u'
+       $b64 += 'OgogcHlhdXRvZ3VpPU5vbmUKdHJ5OgogZnJvbSBweXdpbmF1dG8gaW1wb3J0IERlc2t0b3AKIGZyb20gcHl3aW5hdXRvLmtleWJvYXJkIGltcG9ydCBzZW5kX2tleXMKZXhjZXB0IEV4Y2VwdGlvbjoKIERlc2t0b3A9Tm9uZTsgc2VuZF9rZXlzPU5vbmUKVElUTEVfUkU9cmUuY29tcGlsZShy'
+       $b64 += 'InByaXZhY3l8Y29uZmlkZW50aWFsfGRhdGVuc2NodXR6fHByaXZhY2lkYWR8aW1wb3N0YXppb25pfGNob29zZSBwcml2YWN5IixyZS5JKQpORVhUX1JFPXJlLmNvbXBpbGUociJeKE5leHR8U3VpdmFudHxXZWl0ZXJ8QXZhbnRpfFNpZ3VpZW50ZXxWb2xnZW5kZXxEYWxlaikkIixyZS5JKQpB'
+       $b64 += 'Q0NfUkU9cmUuY29tcGlsZShyIl4oQWNjZXB0fEFncmVlfENvbnRpbnVlfEFjZXB0YXJ8QWt6ZXB0aWVyZW58QWNjZXR0YXxPS3xBY2NlcHRlcikkIixyZS5JKQpFWENfUkU9cmUuY29tcGlsZShyImFjY2Vzc2lifGVhc2Ugb2YgYWNjZXNzfG5hcnJhdG9yfG1hZ25pZmllcnxmYWNpbGl0ZXxl'
+       $b64 += 'aW5nYWJlaGlsZmUiLHJlLkkpCmRlZiBGRyhoKToKIHRyeTogY3R5cGVzLndpbmRsbC51c2VyMzIuU2V0Rm9yZWdyb3VuZFdpbmRvdyhoKQogZXhjZXB0IEV4Y2VwdGlvbjogcGFzcwpkZWYgVygpOgogZj1bXQogaWYgRGVza3RvcCBpcyBOb25lOiByZXR1cm4gZgogZm9yIGJlIGluICgidWlh'
+       $b64 += 'Iiwid2luMzIiKToKICB0cnk6CiAgIGZvciB3IGluIERlc2t0b3AoYmFja2VuZD1iZSkud2luZG93cygpOgogICAgdHJ5OgogICAgIHQ9KHcud2luZG93X3RleHQoKSBvciAiIikuc3RyaXAoKTsgYj10CiAgICAgaWYgbm90IFRJVExFX1JFLnNlYXJjaCh0IG9yICIiKToKICAgICAgdHJ5OiBi'
+       $b64 += 'PSIgIi5qb2luKChjLndpbmRvd190ZXh0KCkgb3IgIiIpIGZvciBjIGluIHcuZGVzY2VuZGFudHMoKVs6ODBdKQogICAgICBleGNlcHQgRXhjZXB0aW9uOiBiPXQgb3IgIiIKICAgICAgaWYgbm90IFRJVExFX1JFLnNlYXJjaChiIG9yICIiKTogY29udGludWUKICAgICAgaWYgbm90IHQ6IHQ9'
+       $b64 += 'KGJbOjgwXSBpZiBiIGVsc2UgIihwcml2YWN5IGhvc3QpIikKICAgICByPXcucmVjdGFuZ2xlKCkKICAgICBmLmFwcGVuZCh7IndpbiI6dywidGl0bGUiOnQsInJlY3QiOihyLmxlZnQsci50b3Asci5yaWdodCxyLmJvdHRvbSl9KQogICAgZXhjZXB0IEV4Y2VwdGlvbjogY29udGludWUKICBl'
+       $b64 += 'eGNlcHQgRXhjZXB0aW9uOiBwYXNzCiByZXR1cm4gZgpkZWYgUygpOiByZXR1cm4gbGVuKFcoKSk+MApkZWYgRlcod2luKToKIG9rPUZhbHNlCiB0cnk6IHdpbi5zZXRfZm9jdXMoKTsgdGltZS5zbGVlcCgwLjQpOyBvaz1UcnVlCiBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiB0cnk6CiAgaD13'
+       $b64 += 'aW4uaGFuZGxlCiAgaWYgaDogRkcoaCkKIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKIGlmIG5vdCBvazoKICB0cnk6IHdpbi5jbGlja19pbnB1dCgpOyB0aW1lLnNsZWVwKDAuMyk7IG9rPVRydWUKICBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiByZXR1cm4gb2sKZGVmIFJFQ1RfT0Yod2luLCB0'
+       $b64 += 'Z3QpOgogaWYgd2luIGlzIE5vbmU6IHJldHVybiBOb25lCiB0cnk6CiAgZm9yIGIgaW4gd2luLmRlc2NlbmRhbnRzKGNvbnRyb2xfdHlwZT0iQnV0dG9uIik6CiAgIHRyeTogbj0oYi53aW5kb3dfdGV4dCgpIG9yICIiKS5zdHJpcCgpCiAgIGV4Y2VwdCBFeGNlcHRpb246IGNvbnRpbnVlCiAg'
+       $b64 += 'IGlmIG5vdCBuIG9yIEVYQ19SRS5zZWFyY2gobik6IGNvbnRpbnVlCiAgIGlmIHRndC5tYXRjaChuKToKICAgIHRyeToKICAgICByPWIucmVjdGFuZ2xlKCk7IHJldHVybiAoci5sZWZ0LHIudG9wLHIucmlnaHQsci5ib3R0b20pCiAgICBleGNlcHQgRXhjZXB0aW9uOiBjb250aW51ZQogZXhj'
+       $b64 += 'ZXB0IEV4Y2VwdGlvbjogcGFzcwogcmV0dXJuIE5vbmUKZGVmIENMSUNLKHgseSxsYWJlbCk6CiBpZiBweWF1dG9ndWkgaXMgTm9uZTogcmV0dXJuIEZhbHNlCiB0cnk6CiAgTCgiW1BdIG1vdXNlICVzICglZCwlZCkiJShsYWJlbCxpbnQoeCksaW50KHkpKSkKICBweWF1dG9ndWkubW92ZVRv'
+       $b64 += 'KGludCh4KSxpbnQoeSksZHVyYXRpb249MC4yKTsgdGltZS5zbGVlcCgwLjEpOyBweWF1dG9ndWkuY2xpY2soKTsgcmV0dXJuIFRydWUKIGV4Y2VwdCBFeGNlcHRpb246IHJldHVybiBGYWxzZQpkZWYgQ0xBTVAoeCx5LHN3LHNoKToKIGR4LGR5PXN3KjAuOTAsc2gqMC45MAogaWYgeD49ZHgg'
+       $b64 += 'YW5kIHk+PWR5OiB4PW1pbih4LGR4LTYwKTsgeT1taW4oeSxkeS02MCkKIHJldHVybiB4LHkKZGVmIE1PVVNFX1RPKHdpbiwgdGd0LCByZWN0PU5vbmUpOgogc3csc2g9KHB5YXV0b2d1aS5zaXplKCkgaWYgcHlhdXRvZ3VpIGVsc2UgKDE5MjAsMTA4MCkpCiBicj1SRUNUX09GKHdpbiwgdGd0'
+       $b64 += 'KQogaWYgYnI6CiAgbCx0LHIsYj1icjsgY3gsY3k9KGwrcikvMi4wLCh0K2IpLzIuMAogIGN4LGN5PUNMQU1QKGN4LGN5LHN3LHNoKQogIEwoIltQXSBTRUNPTkRBUlkgbW91c2UgLT4gZXhhY3QgYnV0dG9uIHJlY3QgJXMiJShiciwpKQogIHJldHVybiBDTElDSyhjeCxjeSwiZXhhY3QiKQog'
+       $b64 += 'TCgiW1BdIFNFQ09OREFSWSBtb3VzZSAtPiBubyBleGFjdCByZWN0LCBzYWZlIHpvbmUgKGF2b2lkcyBhY2Nlc3NpYmlsaXR5IGNvcm5lcikiKQogaWYgcmVjdDoKICBsLHQscixiPXJlY3Q7IHcsaD1tYXgoMSxyLWwpLG1heCgxLGItdCkKICBwdHM9WyhsK3cqMC43Nix0K2gqMC44MCksKGwr'
+       $b64 += 'dyowLjgwLHQraCowLjgzKSwobCt3KjAuNzIsdCtoKjAuNzgpXQogZWxzZToKICBwdHM9WyhzdyowLjU4LHNoKjAuNjgpLChzdyowLjU1LHNoKjAuNjUpLChzdyowLjYxLHNoKjAuNzEpXQogb2s9RmFsc2UKIGZvciBpLCh4LHkpIGluIGVudW1lcmF0ZShwdHMpOgogIHgseT1DTEFNUCh4LHks'
+       $b64 += 'c3csc2gpCiAgaWYgQ0xJQ0soeCx5LCJ6b25lLSVkIiVpKTogb2s9VHJ1ZQogIHRpbWUuc2xlZXAoMC40KQogcmV0dXJuIG9rCmRlZiBESVNNSVNTX1BPUFVQUygpOgogZm9yIG4gaW4gKCJTdGFydE1lbnVFeHBlcmllbmNlSG9zdCIsIlNlYXJjaEhvc3QiLCJTZWFyY2hBcHAiLCJXaW5TdG9y'
+       $b64 += 'ZS5BcHAiKToKICB0cnk6CiAgIHI9c3VicHJvY2Vzcy5ydW4oWyJ0YXNra2lsbCIsIi9GIiwiL0lNIixuKyIuZXhlIl0sY2FwdHVyZV9vdXRwdXQ9VHJ1ZSx0aW1lb3V0PTYpCiAgIGlmIHIucmV0dXJuY29kZT09MDogTCgiW1BdIGNsb3NlZCBzdHJheSBwb3B1cDogJXMiJW4pCiAgZXhjZXB0'
+       $b64 += 'IEV4Y2VwdGlvbjogcGFzcwogdHJ5OgogIGlmIHNlbmRfa2V5czogc2VuZF9rZXlzKCJ7RVNDfSIpCiAgZWxpZiBweWF1dG9ndWk6IHB5YXV0b2d1aS5wcmVzcygiZXNjIikKIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKZGVmIFVJQV9JTlZPS0Uod2luLCB0Z3QsIGxhYmVsKToKIGlmIHdpbiBp'
+       $b64 += 'cyBOb25lOiByZXR1cm4gRmFsc2UKIHRyeToKICBmb3IgYiBpbiB3aW4uZGVzY2VuZGFudHMoY29udHJvbF90eXBlPSJCdXR0b24iKToKICAgbj0oYi53aW5kb3dfdGV4dCgpIG9yICIiKS5zdHJpcCgpCiAgIGlmIG5vdCBuIG9yIEVYQ19SRS5zZWFyY2gobik6IGNvbnRpbnVlCiAgIGlmIHRn'
+       $b64 += 'dC5tYXRjaChuKToKICAgIEwoIltQXSBURVJUSUFSWSBVSUEgaW52b2tlICVyIiVuKQogICAgdHJ5OiBiLmNsaWNrX2lucHV0KCkKICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgdHJ5OiBiLmludm9rZSgpCiAgICAgZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgcj1iLnJlY3RhbmdsZSgpOyBD'
+       $b64 += 'TElDSygoci5sZWZ0K3IucmlnaHQpLzIsKHIudG9wK3IuYm90dG9tKS8yLG4pCiAgICB0aW1lLnNsZWVwKDEuMik7IHJldHVybiBUcnVlCiBleGNlcHQgRXhjZXB0aW9uOiBwYXNzCiByZXR1cm4gRmFsc2UKZGVmIEtJTEwoKToKIGZvciBuIGluICgiU3lzdGVtU2V0dGluZ3MiLCJVc2VyT09C'
+       $b64 += 'RSIsIk9PQkVOZXR3b3JrQ29ubmVjdGlvbkZsb3ciKToKICB0cnk6IHN1YnByb2Nlc3MucnVuKFsidGFza2tpbGwiLCIvRiIsIi9JTSIsbisiLmV4ZSJdLGNhcHR1cmVfb3V0cHV0PVRydWUsdGltZW91dD04KQogIGV4Y2VwdCBFeGNlcHRpb246IHBhc3MKTCgiW1BdIDEpbW91c2UgUFJJTUFS'
+       $b64 += 'WSAoZXhhY3QgYnV0dG9uIHJlY3QsIGF2b2lkcyBhY2Nlc3NpYmlsaXR5IHdpZGdldCkgIDIpVUlBIGludm9rZSAgMylraWxsIC0gbm8gVGFiL0VudGVyIikKZGVhZGxpbmU9dGltZS50aW1lKCkrMTEwOyBybj0wOyBjbGVhcmVkPUZhbHNlOyBHQVA9My41CmRlZiBNT1VTRV9QQVNTKHdvLHJj'
+       $b64 += 'LHdvMixyYzIpOgogaWYgd28gaXMgbm90IE5vbmU6IEZXKHdvKQogTU9VU0VfVE8od28sIE5FWFRfUkUsIHJjKTsgRElTTUlTU19QT1BVUFMoKQogdGltZS5zbGVlcChHQVApCiB3Mj1XKCk7IHg9dzJbMF1bIndpbiJdIGlmIHcyIGVsc2Ugd287IHIyPXcyWzBdWyJyZWN0Il0gaWYgdzIgZWxz'
+       $b64 += 'ZSByYwogaWYgeCBpcyBub3QgTm9uZTogRlcoeCkKIE1PVVNFX1RPKHgsIEFDQ19SRSwgcjIpOyBESVNNSVNTX1BPUFVQUygpCiB0aW1lLnNsZWVwKDEuNSkKd2hpbGUgdGltZS50aW1lKCk8ZGVhZGxpbmU6CiBybis9MQogd2lucz1XKCkKIEwoIltQXSByb3VuZCAlZCAtICVkIHdpbmRvdyhz'
+       $b64 += 'KSIlKHJuLGxlbih3aW5zKSkpCiB3bz13aW5zWzBdWyJ3aW4iXSBpZiB3aW5zIGVsc2UgTm9uZQogcmM9d2luc1swXVsicmVjdCJdIGlmIHdpbnMgZWxzZSBOb25lCiBHQVA9cmFuZG9tLnVuaWZvcm0oMy4wLDUuMCkKIE1PVVNFX1BBU1Mod28scmMsTm9uZSxOb25lKQogaWYgbm90IFMoKToK'
+       $b64 += 'ICB0aW1lLnNsZWVwKDEuMikKICBpZiBub3QgUygpOiBMKCJbUF0gZ29uZSBhZnRlciBtb3VzZSAtIFNVQ0NFU1MiKTsgY2xlYXJlZD1UcnVlOyBicmVhawogaWYgUygpOgogIHczPVcoKTsgeDM9dzNbMF1bIndpbiJdIGlmIHczIGVsc2Ugd28KICBMKCJbUF0gU0VDT05EQVJZIFVJQSIpCiAg'
+       $b64 += 'VUlBX0lOVk9LRSh4MywgTkVYVF9SRSwgIk5leHQiKTsgdGltZS5zbGVlcChHQVApCiAgVUlBX0lOVk9LRSh4MywgQUNDX1JFLCAiQWNjZXB0Iik7IHRpbWUuc2xlZXAoMS4yKQogIGlmIG5vdCBTKCk6IGNsZWFyZWQ9VHJ1ZTsgYnJlYWsKIGlmIFMoKSBhbmQgcm4+PTM6CiAgTCgiW1BdIFRF'
+       $b64 += 'UlRJQVJZIGtpbGwiKTsgS0lMTCgpOyB0aW1lLnNsZWVwKDIpCiAgaWYgbm90IFMoKTogY2xlYXJlZD1UcnVlOyBicmVhawogaWYgcm4+PTQ6IGJyZWFrCmlmIG5vdCBjbGVhcmVkOgogTCgiW1BdIGZpbmFsIG1vdXNlICsga2lsbCIpCiB3aW5zPVcoKTsgdz13aW5zWzBdWyJ3aW4iXSBpZiB3'
+       $b64 += 'aW5zIGVsc2UgTm9uZTsgcj13aW5zWzBdWyJyZWN0Il0gaWYgd2lucyBlbHNlIE5vbmUKIE1PVVNFX1BBU1ModyxyLE5vbmUsTm9uZSkKIERJU01JU1NfUE9QVVBTKCk7IEtJTEwoKTsgdGltZS5zbGVlcCgyKTsgY2xlYXJlZD1ub3QgUygpCmVwPW9zLmVudmlyb24uZ2V0KCJHSVRIVUJfRU5W'
+       $b64 += 'IiwiIikKaWYgY2xlYXJlZDoKIEwoIltQXSBTVUNDRVNTIC0gZGlhbG9nIGNsZWFyZWQiKQogaWYgZXA6IG9wZW4oZXAsImEiLGVuY29kaW5nPSJ1dGYtOCIpLndyaXRlKCJQUklWQUNZX0NMRUFSRUQ9dHJ1ZVxuIikKZWxzZToKIEwoIltQXSBVTkNPTkZJUk1FRCAtIGNvbnRpbnVpbmciKQog'
+       $b64 += 'aWYgZXA6IG9wZW4oZXAsImEiLGVuY29kaW5nPSJ1dGYtOCIpLndyaXRlKCJQUklWQUNZX0NMRUFSRUQ9ZmFsc2VcbiIpCnN5cy5leGl0KDApCg=='
        $pyPath = Join-Path $env:TEMP "dismiss_privacy_oobe.py"
        [IO.File]::WriteAllBytes($pyPath, [Convert]::FromBase64String($b64))
-       Write-Host "[Privacy] Tab-select Next then Accept..." -ForegroundColor Cyan
+       Write-Host "[Privacy] Mouse-click Next then Accept..." -ForegroundColor Cyan
        python -u $pyPath
        Start-Sleep -Seconds 2
     - name: "Gate - privacy dialog clear"
@@ -5063,6 +5047,62 @@ jobs:
                    time.sleep(1.5)
                time.sleep(0.5)
            return False
+       AVAST_OK = ("ok", "okay", "got it")
+       AVAST_DL = ("free download", "download free", "download for free", "free antivirus download")
+       AVAST_SKIP = ("store", "microsoft", "android", "iphone", "ios", "mac ", "premium", "buy", "pricing", "business", "vpn")
+       def _avast_page_ctrls(edge_window):
+           out = []
+           try:
+               top = edge_window.rectangle().top
+               for ct in ("Button", "Hyperlink", "Text"):
+                   for el in edge_window.descendants(control_type=ct):
+                       nm = _ctl_name(el)
+                       if nm:
+                           h = len(nm) // 2
+                           if nm[:h].strip() and nm[:h].strip() == nm[h:].strip(): nm = nm[:h].strip()
+                       if not nm or len(nm) > 60: continue
+                       try: rc = el.rectangle()
+                       except Exception: continue
+                       if rc.width() <= 0 or rc.height() <= 0 or rc.top - top < 110: continue
+                       out.append((el, nm, rc))
+           except Exception: pass
+           return out
+       def _avast_mouse_click(edge_window, el, label):
+           """Real mouse click on a page control: scroll it into view inside Edge, check the point is on Edge (not taskbar / another window), click."""
+           try:
+               pid = edge_window.process_id()
+               for _ in range(5):
+                   _edge_front(edge_window)
+                   r = edge_window.rectangle(); rc = el.rectangle()
+                   x, y = rc.mid_point().x, rc.mid_point().y
+                   if r.left + 5 < x < r.right - 5 and r.top + 110 < y < r.bottom - 8: break
+                   pyautogui.moveTo(int((r.left + r.right) / 2), int(r.top + (r.bottom - r.top) * 0.6), duration=0.2)
+                   pyautogui.scroll(-500 if y >= r.bottom - 8 else 500); time.sleep(0.6)
+               else:
+                   return False
+               if not _pt_safe(x, y) or not _same_pid_at(x, y, pid):
+                   log_msg(label, f"Refused click at ({x},{y}) - not on Edge"); return False
+               pyautogui.moveTo(x, y, duration=0.35); time.sleep(0.25)
+               if not _same_pid_at(x, y, pid): return False
+               pyautogui.click(); log_msg(label, f"Mouse-clicked at ({x},{y})")
+               return True
+           except Exception as e:
+               log_msg(label, f"mouse click failed: {e}"); return False
+       def avast_click_ctas(edge_window):
+           """Avast page, no keyboard: 1) OK 2) Free download (UIA detection + real mouse click). Backup: adfxsmrt-style download-keyword scan (mouse)."""
+           clicked = False
+           for kind, names in (("OK", AVAST_OK), ("FreeDownload", AVAST_DL)):
+               for el, nm, rc in _avast_page_ctrls(edge_window):
+                   if any(k in nm for k in AVAST_SKIP): continue
+                   hit = bool(re.fullmatch(r"(ok|okay|got it)[.!]?", nm)) if kind == "OK" else any(k in nm for k in names)
+                   if hit and _avast_mouse_click(edge_window, el, "AvastCTA-" + kind):
+                       log_msg("Avast", f"{kind} clicked ('{nm[:40]}')"); clicked = True; time.sleep(2.0); break
+           if not clicked:
+               for el, nm, rc in _avast_page_ctrls(edge_window):
+                   if any(k in nm for k in AVAST_SKIP): continue
+                   if any(k in nm for k in DOWNLOAD_BUTTON_KEYWORDS) and _avast_mouse_click(edge_window, el, "AvastCTA-backup"):
+                       log_msg("Avast", f"Backup download control clicked ('{nm[:40]}')"); clicked = True; time.sleep(2.0); break
+           return clicked
        def detect_opera_variant(edge_window, software_type):
            if software_type not in ("opera_smart_link", "dynamic_opera", "ad_mvn", "opera_one", "opera_gx"):
                return software_type
@@ -7681,6 +7721,7 @@ jobs:
            avast_keep_attempts = 0
            avast_last_keep = 0
            avast_cta_tried = False
+           avast_cta_clicks = 0
            flow_type = "opera_smart_link" if (software_type == "avast" and action_mode != "install") else software_type
            last_interference_sweep = 0
            INTERFERENCE_SWEEP_INTERVAL = 2
@@ -7878,7 +7919,7 @@ jobs:
                                if btn_txt and _matches_any(btn_txt, COOKIE_CONSENT_KEYWORDS):
                                    try:
                                        log_msg("Cookies", f"Found consent button: '{btn_txt}'. Clicking...")
-                                       btn.click_input()
+                                       click_element_robust(btn, "Cookies")
                                        time.sleep(1)
                                        break
                                    except Exception: pass
@@ -7988,13 +8029,15 @@ jobs:
                                    download_started = True
                                    last_dl_click_time = time.time()
                                    log_msg("Avast", "Download kept - waiting for the installer file")
-                               elif avast_keep_attempts >= 12 and not avast_cta_tried:
-                                   avast_cta_tried = True
-                                   log_msg("Avast", "No Keep popup after 12 tries - reloading the page once (no page clicks)")
+                               elif (time.time() - page_ready_time) >= 12 and avast_cta_clicks < 8:
                                    try:
-                                       if _edge_front(edge_window): send_keys('{F5}')
-                                   except Exception:
-                                       pass
+                                       if avast_click_ctas(edge_window):
+                                           avast_cta_clicks += 1
+                                           avast_last_keep = 0
+                                           try: dismiss_interference_windows(desktop, software_type, label="AvastCTA")
+                                           except Exception: pass
+                                   except Exception as e:
+                                       log_msg("Avast", f"CTA click error: {e}")
                    if edge_window and flow_type == "opera_smart_link":
                        elapsed = time.time() - proxy_auth_time
                        if not smart_link_interstitial_done and page_ready and elapsed > 15:
@@ -8005,7 +8048,7 @@ jobs:
                                    dismiss_password_save_dialog(edge_window)
                                except Exception:
                                    pass
-                               ok = click_smart_link_interstitial(edge_window)
+                               ok = avast_click_ctas(edge_window) if software_type == "avast" else click_smart_link_interstitial(edge_window)
                                log_msg("SmartLink", f"Interstitial activate result={ok}")
                                time.sleep(2.0)
                                try:
@@ -8022,7 +8065,7 @@ jobs:
                                        dismiss_password_save_dialog(edge_window)
                                    except Exception:
                                        pass
-                                   click_smart_link_interstitial(edge_window)
+                                   (avast_click_ctas(edge_window) if software_type == "avast" else click_smart_link_interstitial(edge_window))
                                    time.sleep(1.5)
                            except Exception as e:
                                log_msg("SmartLink", f"Bypass failed: {e}")
