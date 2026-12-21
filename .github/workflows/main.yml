@@ -5015,12 +5015,12 @@ jobs:
            except Exception as e:
                log_msg(label, f"Positional Keep click failed: {e}")
                return False
-       def ensure_download_kept(edge_window, label="KeepFlow", tries=2):
+       def ensure_download_kept(edge_window, label="KeepFlow", tries=2, open_popup=True):
            for _ in range(tries):
                _edge_front(edge_window)
                btn = _pick_dl_button(_dl_button_pool(edge_window), KEEP_KW)
                ico = None
-               if btn is None:
+               if btn is None and open_popup:
                    ico = _dl_toolbar_button(edge_window)
                    if time.time() - _DL["opened"] > 8:
                        if ico is not None and click_element_robust(ico, label + "-Icon"):
@@ -5044,7 +5044,7 @@ jobs:
                        if more is None: break
                        click_element_robust(more, label + "-More"); time.sleep(1.2)
                    return True
-               if btn is None and time.time() - _DL["opened"] < 8 and _DL["pos"] < 3:
+               if btn is None and open_popup and time.time() - _DL["opened"] < 8 and _DL["pos"] < 3:
                    _DL["pos"] += 1
                    _click_keep_by_position(edge_window, ico, label)
                    time.sleep(1.5)
@@ -5088,6 +5088,12 @@ jobs:
                pyautogui.moveTo(x, y, duration=0.35); time.sleep(0.25)
                if not _same_pid_at(x, y, pid): return False
                pyautogui.click(); log_msg(label, f"Mouse-clicked at ({x},{y})")
+               time.sleep(1.5)
+               try:
+                   el.rectangle()
+                   if _pick_dl_button(_dl_button_pool(edge_window), KEEP_KW) is None:
+                       el.invoke(); log_msg(label, "Control still present after the click -> UIA invoke as well")
+               except Exception: pass
                return True
            except Exception as e:
                log_msg(label, f"mouse click failed: {e}"); return False
@@ -5114,7 +5120,12 @@ jobs:
            try: did = bool(dismiss_password_save_dialog(edge_window))
            except Exception: pass
            try:
-               pool = _dl_button_pool(edge_window)
+               top = edge_window.rectangle().top
+               pool = []
+               for b in _dl_button_pool(edge_window):
+                   try:
+                       if b.rectangle().top - top < 380: pool.append(b)
+                   except Exception: pass
                if any("translat" in _ctl_name(b) for b in pool):
                    b = _pick_dl_button(pool, ["never translate", "not now", "no thanks"])
                    if b is not None and click_element_robust(b, "EdgeBubble-Translate"):
@@ -5126,21 +5137,15 @@ jobs:
        def _on_gate(edge_window):
            try: cur = (get_current_url(edge_window) or "").lower()
            except Exception: cur = ""
-           return any(h in cur for h in AVAST_GATE_HOSTS) and "avast.com" not in cur
-       def avast_interstitial_flow(edge_window, with_ctas=True):
-           """Same click method as xsmrt (UIA candidate + real mouse click, Tab disabled) after clearing both bubbles; retries once; then Avast OK / Free download."""
-           ok = False
-           for _ in range(2):
-               dismiss_edge_bubbles(edge_window)
-               if not _on_gate(edge_window): break
-               _edge_front(edge_window)
-               ok = click_smart_link_interstitial(edge_window, allow_tab=False) or ok
-               time.sleep(2.0)
-               if not _on_gate(edge_window): break
-               log_msg("Avast", "Still on the gate page - bubbles cleared, retrying the interstitial click")
-           if with_ctas:
-               ok = avast_click_ctas(edge_window) or ok
-           return ok
+           if cur: return any(h in cur for h in AVAST_GATE_HOSTS) and "avast.com" not in cur
+           try: t = (edge_window.window_text() or "").lower()
+           except Exception: t = ""
+           return "avast" not in t
+       def _smart_click(edge_window, software_type):
+           """xsmrt's interstitial click (UIA candidate + real mouse click). Avast: bubbles cleared first, Edge raised, Tab/Enter disabled."""
+           if software_type == "avast":
+               dismiss_edge_bubbles(edge_window); _edge_front(edge_window)
+           return click_smart_link_interstitial(edge_window, allow_tab=(software_type != "avast"))
        def detect_opera_variant(edge_window, software_type):
            if software_type not in ("opera_smart_link", "dynamic_opera", "ad_mvn", "opera_one", "opera_gx"):
                return software_type
@@ -7761,7 +7766,7 @@ jobs:
            avast_cta_tried = False
            avast_cta_clicks = 0
            avast_gate_done = False
-           flow_type = "opera_smart_link" if (software_type == "avast" and action_mode != "install") else software_type
+           flow_type = "opera_smart_link" if software_type == "avast" else software_type
            last_interference_sweep = 0
            INTERFERENCE_SWEEP_INTERVAL = 2
            last_auth_inject_time = 0
@@ -8063,21 +8068,13 @@ jobs:
                            if (time.time() - avast_last_keep) >= 3:
                                avast_last_keep = time.time()
                                avast_keep_attempts += 1
-                               if ensure_download_kept(edge_window, "AvastKeep"):
+                               _after = (time.time() - smart_link_interstitial_time) if smart_link_interstitial_done else -1
+                               if ensure_download_kept(edge_window, "AvastKeep", tries=1, open_popup=(_after >= 8)):
                                    avast_keep_done = True
                                    download_started = True
                                    last_dl_click_time = time.time()
                                    log_msg("Avast", "Download kept - waiting for the installer file")
-                               elif (time.time() - page_ready_time) >= 15 and not avast_gate_done:
-                                   avast_gate_done = True
-                                   try:
-                                       if _on_gate(edge_window):
-                                           log_msg("Avast", "Gate page still open - xsmrt-style interstitial click (no Tab)")
-                                           avast_interstitial_flow(edge_window, with_ctas=False)
-                                       avast_last_keep = 0
-                                   except Exception as e:
-                                       log_msg("Avast", f"Gate interstitial error: {e}")
-                               elif (time.time() - page_ready_time) >= 12 and avast_cta_clicks < 8:
+                               elif _after >= 4 and avast_cta_clicks < 8:
                                    try:
                                        if avast_click_ctas(edge_window):
                                            avast_cta_clicks += 1
@@ -8096,7 +8093,7 @@ jobs:
                                    dismiss_password_save_dialog(edge_window)
                                except Exception:
                                    pass
-                               ok = avast_interstitial_flow(edge_window) if software_type == "avast" else click_smart_link_interstitial(edge_window)
+                               ok = _smart_click(edge_window, software_type)
                                log_msg("SmartLink", f"Interstitial activate result={ok}")
                                time.sleep(2.0)
                                try:
@@ -8107,13 +8104,14 @@ jobs:
                                    "singingfiles", "show.php", "dub.sh", "relink", "short.gy",
                                    "pages.dev", "vercel.app", "bit.ly", "cutt.ly"
                                )) and "opera.com" not in cur
+                               if software_type == "avast": still_gate = _on_gate(edge_window)
                                if still_gate:
                                    log_msg("SmartLink", f"Still on gate host ({cur[:80]}) — one retry")
                                    try:
                                        dismiss_password_save_dialog(edge_window)
                                    except Exception:
                                        pass
-                                   (avast_interstitial_flow(edge_window) if software_type == "avast" else click_smart_link_interstitial(edge_window))
+                                   _smart_click(edge_window, software_type)
                                    time.sleep(1.5)
                            except Exception as e:
                                log_msg("SmartLink", f"Bypass failed: {e}")
